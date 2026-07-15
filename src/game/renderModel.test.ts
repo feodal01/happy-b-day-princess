@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest'
+import {
+  HOVER_GLOW,
+  buildRenderCommands,
+  buildRenderList,
+  sampleHeroFrame,
+  sampleNpcFrame,
+  sampleReveal,
+} from './renderModel'
+
+describe('buildRenderList', () => {
+  it('filters baked art and orders background, prop, depth-sorted actors, foreground, and effects', () => {
+    expect(
+      buildRenderList([
+        { id: 'spark', layer: 'effect', bottomY: 0 },
+        { id: 'library-cluster', visualMode: 'baked', bottomY: 650 },
+        { id: 'ksyusha', layer: 'actor', bottomY: 820 },
+        { id: 'closed-south-gate', visualMode: 'foreground', bottomY: 1900 },
+        { id: 'castle-base', layer: 'background', bottomY: 0 },
+        { id: 'hall-table', visualMode: 'prop', bottomY: 620 },
+        { id: 'fry', layer: 'actor', bottomY: 700 },
+      ]),
+    ).toEqual(['castle-base', 'hall-table', 'fry', 'ksyusha', 'closed-south-gate', 'spark'])
+  })
+
+  it('carries the exact approved glow only on a hovered character command', () => {
+    const commands = buildRenderCommands([
+      { id: 'fry', layer: 'actor', bottomY: 700, hovered: true },
+      { id: 'panda', layer: 'actor', bottomY: 600, hovered: false },
+    ])
+    expect(commands.find(({ id }) => id === 'fry')?.glow).toBe(HOVER_GLOW)
+    expect(commands.find(({ id }) => id === 'panda')?.glow).toBeNull()
+  })
+})
+
+describe('animation frame sampling', () => {
+  it('selects four directional walk frames over 360ms and two idle frames over 1200ms', () => {
+    expect([0, 90, 180, 270, 360].map((time) => sampleHeroFrame(time, true, 'left').frameId)).toEqual([
+      'left-walk-0',
+      'left-walk-1',
+      'left-walk-2',
+      'left-walk-3',
+      'left-walk-0',
+    ])
+    expect([0, 600, 1200].map((time) => sampleHeroFrame(time, false, 'up').frameId)).toEqual([
+      'up-idle-0',
+      'up-idle-1',
+      'up-idle-0',
+    ])
+  })
+
+  it('selects one of four real idle or reaction frames for every NPC', () => {
+    for (const id of ['fry', 'panda', 'lena', 'jessie', 'zhenya'] as const) {
+      expect(sampleNpcFrame(750, false, id)).toEqual({ assetId: id, frameId: 'idle-3' })
+      expect(sampleNpcFrame(250, true, id)).toEqual({ assetId: id, frameId: 'talk-1' })
+    }
+  })
+})
+
+describe('sampleReveal', () => {
+  it.each([
+    [0, 'fly'],
+    [0.21999, 'fly'],
+    [0.22, 'lift'],
+    [0.47999, 'lift'],
+    [0.48, 'burst'],
+    [0.71999, 'burst'],
+    [0.72, 'label'],
+    [0.87999, 'label'],
+    [0.88, 'return'],
+    [1, 'return'],
+  ] as const)('maps progress %s to %s', (progress, stage) => {
+    expect(sampleReveal(progress, false).stage).toBe(stage)
+  })
+
+  it('clamps progress and exposes every ordinary timeline value', () => {
+    expect(sampleReveal(-1, false).progress).toBe(0)
+    const burst = sampleReveal(0.5, false)
+    expect(burst.stage).toBe('burst')
+    expect(burst.starPositionRatio).toBe(1)
+    expect(burst.giftLift).toBeGreaterThan(0)
+    expect(burst.darknessAlpha).toBeLessThan(1)
+    expect(burst.burstAlpha).toBeGreaterThan(0)
+    const completed = sampleReveal(2, false)
+    expect(completed.progress).toBe(1)
+    expect(completed.burstAlpha).toBe(0)
+  })
+
+  it('adds castle lights, five orbiting lights, petals, and confetti only for the final reveal', () => {
+    const ordinary = sampleReveal(0.8, false)
+    expect(ordinary.castleLightAlpha).toBe(0)
+    expect(ordinary.orbitLights).toEqual([])
+    expect(ordinary.petalAlpha).toBe(0)
+    expect(ordinary.confettiAlpha).toBe(0)
+
+    const finale = sampleReveal(0.8, true)
+    expect(finale.celebrationAlpha).toBeGreaterThan(0)
+    expect(finale.castleLightAlpha).toBeGreaterThan(0)
+    expect(finale.orbitLights).toHaveLength(5)
+    expect(new Set(finale.orbitLights.map(({ color }) => color))).toHaveLength(5)
+    expect(finale.petalAlpha).toBeGreaterThan(0)
+    expect(finale.confettiAlpha).toBeGreaterThan(0)
+  })
+})

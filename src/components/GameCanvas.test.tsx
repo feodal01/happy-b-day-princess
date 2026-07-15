@@ -1,0 +1,368 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QUEST_CONTENT } from '../content/questContent'
+import { validateAssetManifest, type AssetId, type LoadedGameAssets } from '../game/assets'
+import { renderGameFrame } from '../game/renderer'
+import { createGameRuntime, type GameEvent, type GameRuntime, type GameRuntimeSnapshot } from '../game/runtime'
+import { WORLD } from '../game/world'
+import { initialQuestState } from '../quest/questReducer'
+import type { CharacterId, QuestState } from '../quest/types'
+import { GameCanvas, type GameSurfaceProps } from './GameCanvas'
+
+const manifest = validateAssetManifest(
+  JSON.parse(readFileSync(resolve(process.cwd(), 'public/assets/manifest.json'), 'utf8')),
+)
+const imageEntries = manifest.assets.map(({ id }) => [id, { assetId: id }] as const)
+const assets: LoadedGameAssets = Object.freeze({
+  manifest,
+  definitions: Object.freeze(Object.fromEntries(manifest.assets.map((asset) => [asset.id, asset]))) as LoadedGameAssets['definitions'],
+  images: Object.freeze(Object.fromEntries(imageEntries)) as unknown as Readonly<Record<AssetId, HTMLImageElement>>,
+})
+
+const stateFor = (overrides: Partial<QuestState>): QuestState => ({ ...initialQuestState, ...overrides })
+
+const snapshot = (overrides: Partial<GameRuntimeSnapshot> = {}): GameRuntimeSnapshot => ({
+  elapsedMs: 0,
+  mode: 'idle',
+  movementLocked: false,
+  hero: { position: { ...WORLD.heroStart }, direction: 'up', moving: false },
+  camera: { x: 960, y: 1280 },
+  viewport: { x: 1280, y: 720 },
+  roomId: 'grand-hall',
+  path: [],
+  pendingInteraction: null,
+  npcs: Object.fromEntries(
+    (Object.keys(WORLD.npcs) as CharacterId[]).map((id) => [
+      id,
+      { position: { ...WORLD.npcs[id].position }, direction: 'down', moving: false },
+    ]),
+  ) as GameRuntimeSnapshot['npcs'],
+  reveal: null,
+  ...overrides,
+})
+
+const fakeRuntime = (initialSnapshot = snapshot()) => {
+  let currentSnapshot = initialSnapshot
+  const queuedEvents: GameEvent[] = []
+  const runtime: GameRuntime = {
+    update: vi.fn(() => queuedEvents.splice(0)),
+    requestFloorTarget: vi.fn(() => ({ accepted: true })),
+    requestCharacterInteraction: vi.fn(() => ({ accepted: true })),
+    startIntroExit: vi.fn(),
+    startReveal: vi.fn(),
+    setMovementLocked: vi.fn(),
+    setViewport: vi.fn(),
+    snapshot: vi.fn(() => currentSnapshot),
+  }
+  return {
+    runtime,
+    queue: (...events: GameEvent[]) => queuedEvents.push(...events),
+    setSnapshot: (next: GameRuntimeSnapshot) => {
+      currentSnapshot = next
+    },
+  }
+}
+
+const callbacks = {
+  onIntroFinished: vi.fn(),
+  onCharacterReached: vi.fn(),
+  onRevealFinished: vi.fn(),
+  onGateClicked: vi.fn(),
+  onPathBlocked: vi.fn(),
+}
+
+const propsFor = (state: QuestState): GameSurfaceProps => ({ state, assets, ...callbacks })
+
+const recordingCanvasContext = () => {
+  const drawImage = vi.fn()
+  const context = {
+    canvas: { width: 2560, height: 1440 },
+    imageSmoothingEnabled: true,
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    shadowColor: '',
+    shadowBlur: 0,
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    font: '',
+    textAlign: 'start',
+    textBaseline: 'alphabetic',
+    setTransform: vi.fn(),
+    clearRect: vi.fn(),
+    translate: vi.fn(),
+    drawImage,
+    save: vi.fn(),
+    restore: vi.fn(),
+    fillRect: vi.fn(),
+    strokeRect: vi.fn(),
+    beginPath: vi.fn(),
+    arc: vi.fn(),
+    fill: vi.fn(),
+    fillText: vi.fn(),
+  } as unknown as CanvasRenderingContext2D
+  return { context, drawImage }
+}
+
+interface RafHarness {
+  flush(time: number): void
+  latest(): FrameRequestCallback | undefined
+}
+
+const installRafHarness = (): RafHarness => {
+  let nextId = 1
+  const pending = new Map<number, FrameRequestCallback>()
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    const id = nextId
+    nextId += 1
+    pending.set(id, callback)
+    return id
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => pending.delete(id))
+  return {
+    flush(time) {
+      const frameCallbacks = [...pending.values()]
+      pending.clear()
+      for (const callback of frameCallbacks) callback(time)
+    },
+    latest: () => [...pending.values()].at(-1),
+  }
+}
+
+beforeEach(() => {
+  for (const callback of Object.values(callbacks)) callback.mockClear()
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('GameCanvas quest synchronization', () => {
+  it('maps phases to locks and starts each transition token exactly once', () => {
+    installRafHarness()
+    const fake = fakeRuntime()
+    const intro = stateFor({ phase: 'intro', introStep: 'speech' })
+    const view = render(
+      <GameCanvas {...propsFor(intro)} runtimeFactory={() => fake.runtime} reducedMotion />,
+    )
+    expect(fake.runtime.setMovementLocked).toHaveBeenLastCalledWith(true)
+
+    const exit = stateFor({ phase: 'intro', introStep: 'zhenyaExit' })
+    view.rerender(<GameCanvas {...propsFor(exit)} runtimeFactory={() => fake.runtime} reducedMotion />)
+    view.rerender(<GameCanvas {...propsFor({ ...exit })} runtimeFactory={() => fake.runtime} reducedMotion />)
+    expect(fake.runtime.startIntroExit).toHaveBeenCalledTimes(1)
+
+    view.rerender(<GameCanvas {...propsFor(stateFor({ phase: 'explore' }))} runtimeFactory={() => fake.runtime} reducedMotion />)
+    expect(fake.runtime.setMovementLocked).toHaveBeenLastCalledWith(false)
+
+    view.rerender(
+      <GameCanvas
+        {...propsFor(stateFor({ phase: 'dialogue', activeCharacterId: 'fry', dialogueReturnPhase: 'explore' }))}
+        runtimeFactory={() => fake.runtime}
+        reducedMotion
+      />,
+    )
+    expect(fake.runtime.setMovementLocked).toHaveBeenLastCalledWith(true)
+
+    const reveal = stateFor({
+      phase: 'reveal',
+      activeCharacterId: 'zhenya',
+      pendingRevealId: 'zhenya',
+      revealedCharacterIds: ['fry', 'panda', 'lena', 'jessie'],
+    })
+    view.rerender(<GameCanvas {...propsFor(reveal)} runtimeFactory={() => fake.runtime} reducedMotion />)
+    view.rerender(<GameCanvas {...propsFor({ ...reveal })} runtimeFactory={() => fake.runtime} reducedMotion />)
+    expect(fake.runtime.startReveal).toHaveBeenCalledTimes(1)
+    expect(fake.runtime.startReveal).toHaveBeenCalledWith('zhenya', true, true)
+
+    view.rerender(<GameCanvas {...propsFor(stateFor({ phase: 'finale' }))} runtimeFactory={() => fake.runtime} reducedMotion />)
+    expect(fake.runtime.setMovementLocked).toHaveBeenLastCalledWith(true)
+  })
+
+  it('uses exact content-owned talk labels and opens dialogue only on runtime arrival', () => {
+    const raf = installRafHarness()
+    const fake = fakeRuntime()
+    render(
+      <GameCanvas {...propsFor(stateFor({ phase: 'explore' }))} runtimeFactory={() => fake.runtime} reducedMotion={false} />,
+    )
+
+    const expectedLabels = [
+      'Поговорить с Фраем',
+      'Поговорить с Пандой',
+      'Поговорить с Леной',
+      'Поговорить с Джесси',
+      'Поговорить с Женей',
+    ]
+    expect(Object.values(QUEST_CONTENT).map(({ talkLabel }) => talkLabel)).toEqual(expectedLabels)
+    for (const label of expectedLabels) expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Поговорить с Фраем' }))
+    expect(fake.runtime.requestCharacterInteraction).toHaveBeenCalledWith('fry')
+    expect(callbacks.onCharacterReached).not.toHaveBeenCalled()
+
+    raf.flush(0)
+    fake.queue({ type: 'CHARACTER_REACHED', characterId: 'fry' })
+    raf.flush(16)
+    expect(callbacks.onCharacterReached).toHaveBeenCalledOnce()
+    expect(callbacks.onCharacterReached).toHaveBeenCalledWith('fry')
+  })
+
+  it('routes Canvas character and closed-gate clicks through runtime requests', () => {
+    installRafHarness()
+    const fake = fakeRuntime(snapshot({ camera: { x: 0, y: 0 }, viewport: { x: 3200, y: 2000 } }))
+    vi.mocked(fake.runtime.requestFloorTarget).mockReturnValue({ accepted: false, event: { type: 'GATE_CLICKED' } })
+    render(
+      <GameCanvas {...propsFor(stateFor({ phase: 'explore' }))} runtimeFactory={() => fake.runtime} reducedMotion={false} />,
+    )
+    const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 3200,
+      bottom: 2000,
+      width: 3200,
+      height: 2000,
+      toJSON: () => ({}),
+    })
+
+    fireEvent.click(canvas, { clientX: WORLD.npcs.fry.position.x, clientY: WORLD.npcs.fry.position.y })
+    expect(fake.runtime.requestCharacterInteraction).toHaveBeenCalledWith('fry')
+    expect(callbacks.onCharacterReached).not.toHaveBeenCalled()
+
+    fireEvent.click(canvas, { clientX: 1600, clientY: 1900 })
+    expect(fake.runtime.requestFloorTarget).toHaveBeenCalledWith({ x: 1600, y: 1900 })
+    expect(callbacks.onGateClicked).toHaveBeenCalledOnce()
+  })
+
+  it('updates room and browser diagnostics imperatively without a frame rerender', () => {
+    const raf = installRafHarness()
+    const fake = fakeRuntime(snapshot({ roomId: 'mirror-gallery', mode: 'reveal' }))
+    const reveal = stateFor({
+      phase: 'reveal',
+      activeCharacterId: 'lena',
+      pendingRevealId: 'lena',
+      revealedCharacterIds: ['fry', 'panda'],
+    })
+    render(<GameCanvas {...propsFor(reveal)} runtimeFactory={() => fake.runtime} reducedMotion={false} />)
+
+    raf.flush(0)
+    const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
+    expect(canvas).toHaveAttribute('data-hero-cell', '50,53')
+    expect(canvas).toHaveAttribute('data-camera', '960.00,1280.00')
+    expect(canvas).toHaveAttribute('data-runtime-mode', 'reveal')
+    expect(canvas).toHaveAttribute('data-hovered-character', '')
+    expect(canvas).toHaveAttribute(
+      'data-gift-states',
+      'fry=open,panda=open,lena=revealing,jessie=enchanted,zhenya=enchanted',
+    )
+    expect(canvas).toHaveAttribute('data-reveal-label', 'Алмазная мозаика')
+    expect(screen.getByRole('status')).toHaveTextContent('Зеркальная галерея')
+  })
+
+  it('cancels a stale prior-instance frame before a fresh runtime session mounts', () => {
+    const raf = installRafHarness()
+    const first = fakeRuntime()
+    const second = fakeRuntime()
+    const factories = [first.runtime, second.runtime]
+    let factoryIndex = 0
+    const runtimeFactory = () => factories[factoryIndex++]
+    const firstView = render(
+      <GameCanvas {...propsFor(stateFor({ phase: 'explore' }))} runtimeFactory={runtimeFactory} reducedMotion={false} />,
+    )
+    const staleFrame = raf.latest()
+    first.queue({ type: 'CHARACTER_REACHED', characterId: 'panda' })
+    firstView.unmount()
+
+    render(<GameCanvas {...propsFor(stateFor({ phase: 'explore' }))} runtimeFactory={runtimeFactory} reducedMotion={false} />)
+    act(() => staleFrame?.(16))
+    expect(callbacks.onCharacterReached).not.toHaveBeenCalled()
+    expect(first.runtime.update).not.toHaveBeenCalled()
+    expect(second.runtime.snapshot()).toMatchObject({ hero: { position: WORLD.heroStart }, path: [], reveal: null })
+  })
+
+  it('clamps a long animation frame and advances only in fixed 16ms substeps', () => {
+    const raf = installRafHarness()
+    const fake = fakeRuntime()
+    render(
+      <GameCanvas {...propsFor(stateFor({ phase: 'explore' }))} runtimeFactory={() => fake.runtime} reducedMotion={false} />,
+    )
+
+    raf.flush(0)
+    raf.flush(1000)
+    expect(fake.runtime.update).toHaveBeenCalledTimes(3)
+    expect(fake.runtime.update).toHaveBeenNthCalledWith(1, 16)
+    expect(fake.runtime.update).toHaveBeenNthCalledWith(2, 16)
+    expect(fake.runtime.update).toHaveBeenNthCalledWith(3, 16)
+  })
+})
+
+describe('renderGameFrame', () => {
+  it('clears once, disables smoothing, and draws only the dynamic/foreground prop frames around actors', () => {
+    const { context, drawImage } = recordingCanvasContext()
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+
+    renderGameFrame(context, assets, runtime.snapshot(), stateFor({ phase: 'explore' }), {
+      hoveredCharacterId: 'fry',
+      devicePixelRatio: 2,
+    })
+
+    expect(context.setTransform).toHaveBeenNthCalledWith(1, 1, 0, 0, 1, 0, 0)
+    expect(context.clearRect).toHaveBeenCalledOnce()
+    expect(context.imageSmoothingEnabled).toBe(false)
+    expect(drawImage.mock.calls[0][0]).toBe(assets.images['castle-base'])
+    const propCalls = drawImage.mock.calls.filter(([image]) => image === assets.images['castle-props'])
+    expect(propCalls).toHaveLength(4)
+    const firstActorIndex = drawImage.mock.calls.findIndex(([image]) => image === assets.images.panda)
+    const tableIndex = drawImage.mock.calls.indexOf(propCalls[0])
+    const firstForegroundIndex = drawImage.mock.calls.indexOf(propCalls[1])
+    expect(tableIndex).toBeLessThan(firstActorIndex)
+    expect(firstForegroundIndex).toBeGreaterThan(firstActorIndex)
+  })
+
+  it('fades the enchanted shell over the colored gift during the burst stage', () => {
+    const { context, drawImage } = recordingCanvasContext()
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+    runtime.startReveal('fry', false, false)
+    runtime.update(2100)
+    const revealState = stateFor({
+      phase: 'reveal',
+      activeCharacterId: 'fry',
+      pendingRevealId: 'fry',
+    })
+
+    renderGameFrame(context, assets, runtime.snapshot(), revealState, {
+      hoveredCharacterId: null,
+      devicePixelRatio: 1,
+    })
+
+    expect(drawImage.mock.calls.filter(([image]) => image === assets.images.gifts)).toHaveLength(6)
+  })
+
+  it('draws all five final orbit lights plus petals and confetti before completion', () => {
+    const { context } = recordingCanvasContext()
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+    runtime.startReveal('zhenya', true, false)
+    runtime.update(3360)
+    const revealState = stateFor({
+      phase: 'reveal',
+      activeCharacterId: 'zhenya',
+      pendingRevealId: 'zhenya',
+      revealedCharacterIds: ['fry', 'panda', 'lena', 'jessie'],
+    })
+
+    renderGameFrame(context, assets, runtime.snapshot(), revealState, {
+      hoveredCharacterId: null,
+      devicePixelRatio: 1,
+    })
+
+    expect(context.arc).toHaveBeenCalledTimes(5)
+    expect(context.fillRect).toHaveBeenCalled()
+    expect(context.fillText).toHaveBeenCalledWith('Ювелирный сертификат', expect.any(Number), expect.any(Number))
+  })
+})

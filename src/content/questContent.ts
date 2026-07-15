@@ -2,6 +2,7 @@ import type { CharacterId } from '../quest/types'
 
 export interface CharacterQuest {
   name: string
+  talkLabel: string
   room: string
   giftLabel: string
   realWorldAnswer: string
@@ -16,6 +17,7 @@ export const CHARACTER_IDS = ['fry', 'panda', 'lena', 'jessie', 'zhenya'] as con
 export const QUEST_CONTENT = {
   fry: {
     name: 'Фрай',
+    talkLabel: 'Поговорить с Фраем',
     room: 'Каминная',
     giftLabel: 'Набор LEGO',
     realWorldAnswer: 'коробки LEGO',
@@ -31,6 +33,7 @@ export const QUEST_CONTENT = {
   },
   panda: {
     name: 'Панда',
+    talkLabel: 'Поговорить с Пандой',
     room: 'Библиотека',
     giftLabel: 'Книга про Майкла',
     realWorldAnswer: 'стопка книг',
@@ -46,6 +49,7 @@ export const QUEST_CONTENT = {
   },
   lena: {
     name: 'Лена',
+    talkLabel: 'Поговорить с Леной',
     room: 'Зеркальная галерея',
     giftLabel: 'Алмазная мозаика',
     realWorldAnswer: 'место за дверцами рядом с готовыми мозаиками',
@@ -61,6 +65,7 @@ export const QUEST_CONTENT = {
   },
   jessie: {
     name: 'Джесси',
+    talkLabel: 'Поговорить с Джесси',
     room: 'Зимний сад',
     giftLabel: 'Дарсонваль',
     realWorldAnswer: 'внутри дивана',
@@ -76,6 +81,7 @@ export const QUEST_CONTENT = {
   },
   zhenya: {
     name: 'Женя',
+    talkLabel: 'Поговорить с Женей',
     room: 'Тронный зал',
     giftLabel: 'Ювелирный сертификат',
     realWorldAnswer: 'у Жени',

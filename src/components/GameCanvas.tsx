@@ -1,0 +1,354 @@
+import { useCallback, useEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
+import { CHARACTER_IDS, QUEST_CONTENT } from '../content/questContent'
+import type { LoadedGameAssets } from '../game/assets'
+import { screenToWorld } from '../game/camera'
+import type { Vec2 } from '../game/geometry'
+import { currentRevealLabel, renderGameFrame, serializeGiftStates } from '../game/renderer'
+import {
+  createGameRuntime,
+  type GameEvent,
+  type GameRuntime,
+  type GameRuntimeSnapshot,
+  type RuntimeRequestResult,
+} from '../game/runtime'
+import { useGameLoop } from '../game/useGameLoop'
+import { WORLD, type RoomId } from '../game/world'
+import type { CharacterId, QuestState } from '../quest/types'
+
+export interface GameSurfaceProps {
+  state: QuestState
+  assets: LoadedGameAssets
+  onIntroFinished: () => void
+  onCharacterReached: (characterId: CharacterId) => void
+  onRevealFinished: (characterId: CharacterId) => void
+  onGateClicked: () => void
+  onPathBlocked: () => void
+}
+
+export interface GameCanvasProps extends GameSurfaceProps {
+  runtimeFactory?: () => GameRuntime
+  reducedMotion?: boolean
+}
+
+const DEFAULT_RUNTIME_FACTORY = (): GameRuntime => createGameRuntime()
+const MOVEMENT_PHASES = new Set<QuestState['phase']>(['explore', 'completed'])
+const ROOM_LABELS: Readonly<Record<RoomId, string>> = {
+  library: 'Библиотека',
+  'winter-garden': 'Зимний сад',
+  'throne-room': 'Тронный зал',
+  'grand-hall': 'Парадный холл',
+  'mirror-gallery': 'Зеркальная галерея',
+  'fireplace-room': 'Каминная',
+}
+const VISUALLY_HIDDEN: CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  padding: 0,
+  margin: -1,
+  overflow: 'hidden',
+  clip: 'rect(0, 0, 0, 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
+}
+const WRAPPER_STYLE: CSSProperties = { position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }
+const CANVAS_STYLE: CSSProperties = { display: 'block', width: '100%', height: '100%', imageRendering: 'pixelated' }
+
+const prefersReducedMotion = (): boolean =>
+  typeof globalThis.matchMedia === 'function' && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+const characterAtPoint = (snapshot: GameRuntimeSnapshot, assets: LoadedGameAssets, point: Vec2): CharacterId | null => {
+  for (let index = CHARACTER_IDS.length - 1; index >= 0; index -= 1) {
+    const id = CHARACTER_IDS[index]
+    const actor = snapshot.npcs[id]
+    const size = assets.definitions[id].drawSize
+    if (
+      point.x >= actor.position.x - size.width * 0.75 &&
+      point.x <= actor.position.x + size.width * 0.75 &&
+      point.y >= actor.position.y - size.height * 1.15 &&
+      point.y <= actor.position.y + 24
+    ) {
+      return id
+    }
+  }
+  return null
+}
+
+const pointerWorldPoint = (
+  event: MouseEvent<HTMLCanvasElement> | PointerEvent<HTMLCanvasElement>,
+  canvas: HTMLCanvasElement,
+  snapshot: GameRuntimeSnapshot,
+): Vec2 => {
+  const bounds = canvas.getBoundingClientRect()
+  const scale = bounds.width > 0 && snapshot.viewport.x > 0 ? bounds.width / snapshot.viewport.x : 1
+  return screenToWorld(
+    { x: event.clientX - bounds.left, y: event.clientY - bounds.top },
+    snapshot.camera,
+    scale,
+  )
+}
+
+export const GameCanvas = ({
+  state,
+  assets,
+  onIntroFinished,
+  onCharacterReached,
+  onRevealFinished,
+  onGateClicked,
+  onPathBlocked,
+  runtimeFactory = DEFAULT_RUNTIME_FACTORY,
+  reducedMotion,
+}: GameCanvasProps) => {
+  const runtimeRef = useRef<GameRuntime | null>(null)
+  if (runtimeRef.current === null) runtimeRef.current = runtimeFactory()
+  const runtime = runtimeRef.current
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const statusRef = useRef<HTMLDivElement>(null)
+  const hotspotRefs = useRef<Partial<Record<CharacterId, HTMLButtonElement>>>({})
+  const stateRef = useRef(state)
+  const hoveredCharacterRef = useRef<CharacterId | null>(null)
+  const latestSnapshotRef = useRef(runtime.snapshot())
+  const transitionTokenRef = useRef<string | null>(null)
+  const motionIsReduced = reducedMotion ?? prefersReducedMotion()
+  stateRef.current = state
+
+  const handleRuntimeEvent = useCallback(
+    (event: GameEvent): void => {
+      switch (event.type) {
+        case 'CHARACTER_REACHED':
+          onCharacterReached(event.characterId)
+          break
+        case 'INTRO_EXIT_FINISHED':
+          onIntroFinished()
+          break
+        case 'REVEAL_FINISHED':
+          onRevealFinished(event.characterId)
+          break
+        case 'GATE_CLICKED':
+          onGateClicked()
+          break
+        case 'PATH_BLOCKED':
+          onPathBlocked()
+          break
+        case 'ROOM_CHANGED':
+          if (statusRef.current !== null) {
+            const nextStatus = `Текущая комната: ${ROOM_LABELS[event.roomId]}`
+            if (statusRef.current.textContent !== nextStatus) statusRef.current.textContent = nextStatus
+          }
+          break
+      }
+    },
+    [onCharacterReached, onGateClicked, onIntroFinished, onPathBlocked, onRevealFinished],
+  )
+
+  const handleRequestResult = useCallback(
+    (result: RuntimeRequestResult): void => {
+      if (result.event !== undefined) handleRuntimeEvent(result.event)
+    },
+    [handleRuntimeEvent],
+  )
+
+  const updateDiagnostics = useCallback((snapshot: GameRuntimeSnapshot): void => {
+    const canvas = canvasRef.current
+    if (canvas === null) return
+    const currentState = stateRef.current
+    const heroCell = {
+      x: Math.floor(snapshot.hero.position.x / WORLD.cellSize),
+      y: Math.floor(snapshot.hero.position.y / WORLD.cellSize),
+    }
+    canvas.dataset.heroCell = `${heroCell.x},${heroCell.y}`
+    canvas.dataset.camera = `${snapshot.camera.x.toFixed(2)},${snapshot.camera.y.toFixed(2)}`
+    canvas.dataset.runtimeMode = snapshot.mode
+    canvas.dataset.hoveredCharacter = hoveredCharacterRef.current ?? ''
+    canvas.dataset.giftStates = serializeGiftStates(currentState)
+    canvas.dataset.revealLabel = currentRevealLabel(currentState)
+    if (statusRef.current !== null) {
+      const nextStatus = `Текущая комната: ${ROOM_LABELS[snapshot.roomId]}`
+      if (statusRef.current.textContent !== nextStatus) statusRef.current.textContent = nextStatus
+    }
+
+    const wrapperBounds = wrapperRef.current?.getBoundingClientRect()
+    const scaleX = wrapperBounds !== undefined && snapshot.viewport.x > 0 ? wrapperBounds.width / snapshot.viewport.x : 1
+    const scaleY = wrapperBounds !== undefined && snapshot.viewport.y > 0 ? wrapperBounds.height / snapshot.viewport.y : 1
+    for (const id of CHARACTER_IDS) {
+      const hotspot = hotspotRefs.current[id]
+      if (hotspot === undefined) continue
+      const actor = snapshot.npcs[id]
+      hotspot.style.left = `${(actor.position.x - snapshot.camera.x) * scaleX}px`
+      hotspot.style.top = `${(actor.position.y - snapshot.camera.y) * scaleY}px`
+      hotspot.hidden = snapshot.movementLocked
+    }
+  }, [])
+
+  const handleFrame = useCallback(
+    (snapshot: GameRuntimeSnapshot): void => {
+      latestSnapshotRef.current = snapshot
+      updateDiagnostics(snapshot)
+      const context = canvasRef.current?.getContext('2d')
+      if (context === null || context === undefined) return
+      renderGameFrame(context, assets, snapshot, stateRef.current, {
+        hoveredCharacterId: hoveredCharacterRef.current,
+      })
+    },
+    [assets, updateDiagnostics],
+  )
+
+  useGameLoop(runtime, handleFrame, handleRuntimeEvent)
+
+  useEffect(() => {
+    const token = `${state.phase}|${state.introStep ?? ''}|${state.pendingRevealId ?? ''}`
+    const enteredTransition = transitionTokenRef.current !== token
+    transitionTokenRef.current = token
+    switch (state.phase) {
+      case 'explore':
+      case 'completed':
+        runtime.setMovementLocked(false)
+        break
+      case 'intro':
+        runtime.setMovementLocked(true)
+        if (state.introStep === 'zhenyaExit' && enteredTransition) runtime.startIntroExit()
+        break
+      case 'reveal':
+        runtime.setMovementLocked(true)
+        if (state.pendingRevealId !== null && enteredTransition) {
+          runtime.startReveal(state.pendingRevealId, state.revealedCharacterIds.length === 4, motionIsReduced)
+        }
+        break
+      case 'title':
+      case 'dialogue':
+      case 'success':
+      case 'finale':
+        runtime.setMovementLocked(true)
+        break
+    }
+  }, [motionIsReduced, runtime, state.introStep, state.pendingRevealId, state.phase, state.revealedCharacterIds.length])
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const wrapper = wrapperRef.current
+    if (canvas === null || wrapper === null) return
+    const resize = (): void => {
+      const bounds = wrapper.getBoundingClientRect()
+      const width = Math.max(1, Math.round(bounds.width || wrapper.clientWidth || globalThis.innerWidth || 1280))
+      const height = Math.max(1, Math.round(bounds.height || wrapper.clientHeight || globalThis.innerHeight || 720))
+      const pixelRatio = Math.max(1, globalThis.devicePixelRatio || 1)
+      canvas.width = Math.round(width * pixelRatio)
+      canvas.height = Math.round(height * pixelRatio)
+      runtime.setViewport({ x: width, y: height })
+    }
+    resize()
+    if (typeof ResizeObserver === 'function') {
+      const observer = new ResizeObserver(resize)
+      observer.observe(wrapper)
+      return () => observer.disconnect()
+    }
+    globalThis.addEventListener('resize', resize)
+    return () => globalThis.removeEventListener('resize', resize)
+  }, [runtime])
+
+  const setHoveredCharacter = useCallback((characterId: CharacterId | null): void => {
+    hoveredCharacterRef.current = characterId
+    if (canvasRef.current !== null) canvasRef.current.dataset.hoveredCharacter = characterId ?? ''
+  }, [])
+
+  const requestCharacter = useCallback(
+    (characterId: CharacterId): void => {
+      if (!MOVEMENT_PHASES.has(stateRef.current.phase)) return
+      handleRequestResult(runtime.requestCharacterInteraction(characterId))
+    },
+    [handleRequestResult, runtime],
+  )
+
+  const handleCanvasClick = useCallback(
+    (event: MouseEvent<HTMLCanvasElement>): void => {
+      if (!MOVEMENT_PHASES.has(stateRef.current.phase)) return
+      const canvas = canvasRef.current
+      if (canvas === null) return
+      const point = pointerWorldPoint(event, canvas, latestSnapshotRef.current)
+      const characterId = characterAtPoint(latestSnapshotRef.current, assets, point)
+      if (characterId !== null) {
+        handleRequestResult(runtime.requestCharacterInteraction(characterId))
+      } else {
+        handleRequestResult(runtime.requestFloorTarget(point))
+      }
+    },
+    [assets, handleRequestResult, runtime],
+  )
+
+  const handlePointerMove = useCallback(
+    (event: PointerEvent<HTMLCanvasElement>): void => {
+      if (!MOVEMENT_PHASES.has(stateRef.current.phase)) {
+        setHoveredCharacter(null)
+        return
+      }
+      const canvas = canvasRef.current
+      if (canvas === null) return
+      const point = pointerWorldPoint(event, canvas, latestSnapshotRef.current)
+      setHoveredCharacter(characterAtPoint(latestSnapshotRef.current, assets, point))
+    },
+    [assets, setHoveredCharacter],
+  )
+
+  const initialSnapshot = latestSnapshotRef.current
+  const movementEnabled = MOVEMENT_PHASES.has(state.phase)
+  return (
+    <div ref={wrapperRef} className="game-canvas" style={WRAPPER_STYLE}>
+      <canvas
+        ref={canvasRef}
+        role="img"
+        aria-label="Сказочный замок"
+        style={CANVAS_STYLE}
+        onClick={handleCanvasClick}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={() => setHoveredCharacter(null)}
+        data-hero-cell={`${Math.floor(initialSnapshot.hero.position.x / WORLD.cellSize)},${Math.floor(initialSnapshot.hero.position.y / WORLD.cellSize)}`}
+        data-camera={`${initialSnapshot.camera.x.toFixed(2)},${initialSnapshot.camera.y.toFixed(2)}`}
+        data-runtime-mode={initialSnapshot.mode}
+        data-hovered-character=""
+        data-gift-states={serializeGiftStates(state)}
+        data-reveal-label={currentRevealLabel(state)}
+      />
+      {movementEnabled
+        ? CHARACTER_IDS.map((id) => {
+            const definition = assets.definitions[id]
+            const actor = initialSnapshot.npcs[id]
+            return (
+              <button
+                key={id}
+                ref={(element) => {
+                  if (element === null) delete hotspotRefs.current[id]
+                  else hotspotRefs.current[id] = element
+                }}
+                type="button"
+                className="game-canvas__hotspot"
+                aria-label={QUEST_CONTENT[id].talkLabel}
+                onClick={() => requestCharacter(id)}
+                onFocus={() => setHoveredCharacter(id)}
+                onBlur={() => {
+                  if (hoveredCharacterRef.current === id) setHoveredCharacter(null)
+                }}
+                style={{
+                  position: 'absolute',
+                  left: actor.position.x - initialSnapshot.camera.x,
+                  top: actor.position.y - initialSnapshot.camera.y,
+                  width: definition.drawSize.width + 36,
+                  height: definition.drawSize.height + 30,
+                  transform: 'translate(-50%, -85%)',
+                  background: 'transparent',
+                  border: 0,
+                  padding: 0,
+                  cursor: 'pointer',
+                }}
+              >
+                <span style={VISUALLY_HIDDEN}>{QUEST_CONTENT[id].talkLabel}</span>
+              </button>
+            )
+          })
+        : null}
+      <div ref={statusRef} role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
+        Текущая комната: {ROOM_LABELS[initialSnapshot.roomId]}
+      </div>
+    </div>
+  )
+}

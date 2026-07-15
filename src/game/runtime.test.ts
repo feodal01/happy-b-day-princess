@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest'
+import { createGameRuntime, type GameEvent, type GameRuntime } from './runtime'
+import { WORLD } from './world'
+
+const runFrames = (runtime: GameRuntime, count: number, events: GameEvent[]): void => {
+  for (let frame = 0; frame < count; frame += 1) events.push(...runtime.update(16))
+}
+
+const runUntil = (
+  runtime: GameRuntime,
+  events: GameEvent[],
+  predicate: () => boolean,
+  maximumFrames = 4_000,
+): void => {
+  for (let frame = 0; frame < maximumFrames && !predicate(); frame += 1) events.push(...runtime.update(16))
+  expect(predicate()).toBe(true)
+}
+
+describe('createGameRuntime movement', () => {
+  it('walks across rooms and emits CHARACTER_REACHED exactly once on arrival', () => {
+    const runtime = createGameRuntime()
+    const events: GameEvent[] = []
+
+    expect(runtime.requestCharacterInteraction('panda')).toEqual({ accepted: true })
+    expect(runtime.snapshot().pendingInteraction).toBe('panda')
+    expect(runtime.snapshot().path.length).toBeGreaterThan(1)
+    expect(events).toEqual([])
+
+    runFrames(runtime, 1, events)
+    expect(events).not.toContainEqual({ type: 'CHARACTER_REACHED', characterId: 'panda' })
+    runUntil(runtime, events, () => events.some((event) => event.type === 'CHARACTER_REACHED'))
+
+    expect(runtime.snapshot().hero.position).toEqual({
+      x: WORLD.npcs.panda.interactionCell.x * WORLD.cellSize + WORLD.cellSize / 2,
+      y: WORLD.npcs.panda.interactionCell.y * WORLD.cellSize + WORLD.cellSize / 2,
+    })
+    expect(events.filter((event) => event.type === 'CHARACTER_REACHED')).toEqual([
+      { type: 'CHARACTER_REACHED', characterId: 'panda' },
+    ])
+    runFrames(runtime, 120, events)
+    expect(events.filter((event) => event.type === 'CHARACTER_REACHED')).toHaveLength(1)
+  })
+
+  it('replaces the path and pending interaction on a second request', () => {
+    const runtime = createGameRuntime()
+    runtime.requestCharacterInteraction('panda')
+    const firstPath = runtime.snapshot().path
+    expect(runtime.snapshot().pendingInteraction).toBe('panda')
+
+    runtime.requestCharacterInteraction('lena')
+    expect(runtime.snapshot().pendingInteraction).toBe('lena')
+    expect(runtime.snapshot().path).not.toEqual(firstPath)
+    expect(runtime.snapshot().path.at(-1)).toEqual({
+      x: WORLD.npcs.lena.interactionCell.x * WORLD.cellSize + WORLD.cellSize / 2,
+      y: WORLD.npcs.lena.interactionCell.y * WORLD.cellSize + WORLD.cellSize / 2,
+    })
+
+    expect(runtime.requestFloorTarget({ x: 1900, y: 1650 })).toEqual({ accepted: true })
+    expect(runtime.snapshot().pendingInteraction).toBeNull()
+  })
+
+  it('leaves the hero unchanged and reports one blocked point immediately', () => {
+    const runtime = createGameRuntime()
+    const before = runtime.snapshot().hero.position
+    const point = { x: WORLD.tableCenter.x, y: WORLD.tableCenter.y }
+
+    expect(runtime.requestFloorTarget(point)).toEqual({
+      accepted: false,
+      event: { type: 'PATH_BLOCKED', worldPoint: point },
+    })
+    expect(runtime.snapshot().hero.position).toEqual(before)
+    expect(runtime.snapshot().path).toEqual([])
+  })
+
+  it('reports the permanently closed south gate without creating a path', () => {
+    const runtime = createGameRuntime()
+    expect(runtime.requestFloorTarget({ x: 1600, y: 1900 })).toEqual({
+      accepted: false,
+      event: { type: 'GATE_CLICKED' },
+    })
+    expect(runtime.snapshot().path).toEqual([])
+  })
+
+  it('rejects floor and character requests while movement is locked', () => {
+    const runtime = createGameRuntime()
+    runtime.setMovementLocked(true)
+    expect(runtime.requestFloorTarget({ x: 1900, y: 1650 })).toEqual({ accepted: false })
+    expect(runtime.requestCharacterInteraction('fry')).toEqual({ accepted: false })
+    expect(runtime.snapshot().path).toEqual([])
+    expect(runtime.snapshot().pendingInteraction).toBeNull()
+  })
+
+  it('emits stable room identifiers only when the hero crosses a room boundary', () => {
+    const runtime = createGameRuntime()
+    const events: GameEvent[] = []
+    runtime.requestCharacterInteraction('panda')
+    runUntil(runtime, events, () => events.some((event) => event.type === 'CHARACTER_REACHED'))
+    expect(events.filter((event) => event.type === 'ROOM_CHANGED')).toEqual([
+      { type: 'ROOM_CHANGED', roomId: 'library' },
+    ])
+    expect(runtime.snapshot().roomId).toBe('library')
+  })
+})
+
+describe('createGameRuntime cut scenes', () => {
+  it('finishes the intro only when Zhenya reaches his exact throne anchor', () => {
+    const runtime = createGameRuntime()
+    const events: GameEvent[] = []
+    expect(runtime.snapshot().npcs.zhenya.position).not.toEqual(WORLD.npcs.zhenya.position)
+
+    runtime.startIntroExit()
+    runFrames(runtime, 1, events)
+    expect(events).not.toContainEqual({ type: 'INTRO_EXIT_FINISHED' })
+    runUntil(runtime, events, () => events.some((event) => event.type === 'INTRO_EXIT_FINISHED'))
+
+    expect(runtime.snapshot().npcs.zhenya.position).toEqual(WORLD.npcs.zhenya.position)
+    expect(events.filter((event) => event.type === 'INTRO_EXIT_FINISHED')).toEqual([{ type: 'INTRO_EXIT_FINISHED' }])
+    runFrames(runtime, 120, events)
+    expect(events.filter((event) => event.type === 'INTRO_EXIT_FINISHED')).toHaveLength(1)
+  })
+
+  it('finishes an ordinary and reduced-motion reveal exactly once with the same character id', () => {
+    for (const reducedMotion of [false, true]) {
+      const runtime = createGameRuntime()
+      const events: GameEvent[] = []
+      runtime.startReveal('jessie', false, reducedMotion)
+      expect(runtime.snapshot().reveal).toMatchObject({ characterId: 'jessie', isFinalReveal: false, progress: 0 })
+
+      runFrames(runtime, 1, events)
+      expect(events).not.toContainEqual({ type: 'REVEAL_FINISHED', characterId: 'jessie' })
+      runUntil(runtime, events, () => events.some((event) => event.type === 'REVEAL_FINISHED'))
+      expect(events.filter((event) => event.type === 'REVEAL_FINISHED')).toEqual([
+        { type: 'REVEAL_FINISHED', characterId: 'jessie' },
+      ])
+      expect(runtime.snapshot().reveal?.sample.stage).toBe('return')
+      expect(runtime.snapshot().reveal?.progress).toBe(1)
+      runFrames(runtime, 120, events)
+      expect(events.filter((event) => event.type === 'REVEAL_FINISHED')).toHaveLength(1)
+    }
+  })
+})
+
+describe('createGameRuntime viewport', () => {
+  it('reclamps camera without changing hero, path, or pending interaction', () => {
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+    runtime.requestCharacterInteraction('fry')
+    runFrames(runtime, 20, [])
+    const before = runtime.snapshot()
+
+    runtime.setViewport({ x: 2000, y: 1000 })
+    const after = runtime.snapshot()
+    expect(after.camera).not.toEqual(before.camera)
+    expect(after.hero).toEqual(before.hero)
+    expect(after.path).toEqual(before.path)
+    expect(after.pendingInteraction).toBe(before.pendingInteraction)
+    expect(after.viewport).toEqual({ x: 2000, y: 1000 })
+    expect(after.camera.x).toBeLessThanOrEqual(1200)
+    expect(after.camera.y).toBeLessThanOrEqual(1000)
+  })
+})

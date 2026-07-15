@@ -91,4 +91,14 @@ describe('quest content', () => {
       'Ювелирный сертификат',
     ])
   })
+
+  it('owns the five exact accessible conversation labels', () => {
+    expect(CHARACTER_IDS.map((id) => QUEST_CONTENT[id].talkLabel)).toEqual([
+      'Поговорить с Фраем',
+      'Поговорить с Пандой',
+      'Поговорить с Леной',
+      'Поговорить с Джесси',
+      'Поговорить с Женей',
+    ])
+  })
 })
