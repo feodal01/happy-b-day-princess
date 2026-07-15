@@ -222,7 +222,8 @@ describe('GameCanvas quest synchronization', () => {
     const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
     const fry = screen.getByRole('button', { name: 'Поговорить с Фраем' })
 
-    fireEvent.focus(fry)
+    act(() => fry.focus())
+    expect(fry).toHaveFocus()
     expect(canvas).toHaveAttribute('data-hovered-character', 'fry')
     fireEvent.click(fry)
 
@@ -238,7 +239,9 @@ describe('GameCanvas quest synchronization', () => {
       <GameCanvas {...propsFor(stateFor({ phase: 'explore' }))} runtimeFactory={() => fake.runtime} reducedMotion={false} />,
     )
     const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
-    fireEvent.focus(screen.getByRole('button', { name: 'Поговорить с Пандой' }))
+    const panda = screen.getByRole('button', { name: 'Поговорить с Пандой' })
+    act(() => panda.focus())
+    expect(panda).toHaveFocus()
     expect(canvas).toHaveAttribute('data-hovered-character', 'panda')
 
     view.rerender(
@@ -250,6 +253,8 @@ describe('GameCanvas quest synchronization', () => {
     )
 
     expect(canvas).toHaveAttribute('data-hovered-character', '')
+    expect(panda).not.toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Поговорить с Пандой' })).not.toBeInTheDocument()
   })
 
   it('routes Canvas character and closed-gate clicks through runtime requests', () => {

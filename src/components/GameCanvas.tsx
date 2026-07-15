@@ -118,6 +118,14 @@ export const GameCanvas = ({
     if (canvasRef.current !== null) canvasRef.current.dataset.hoveredCharacter = characterId ?? ''
   }, [])
 
+  const clearHotspotFocusAndHover = useCallback((): void => {
+    const activeElement = canvasRef.current?.ownerDocument.activeElement
+    if (activeElement instanceof HTMLButtonElement && activeElement.classList.contains('game-canvas__hotspot')) {
+      activeElement.blur()
+    }
+    setHoveredCharacter(null)
+  }, [setHoveredCharacter])
+
   const handleRuntimeEvent = useCallback(
     (event: GameEvent): void => {
       switch (event.type) {
@@ -149,10 +157,10 @@ export const GameCanvas = ({
 
   const handleRequestResult = useCallback(
     (result: RuntimeRequestResult): void => {
-      if (result.accepted) setHoveredCharacter(null)
+      if (result.accepted) clearHotspotFocusAndHover()
       if (result.event !== undefined) handleRuntimeEvent(result.event)
     },
-    [handleRuntimeEvent, setHoveredCharacter],
+    [clearHotspotFocusAndHover, handleRuntimeEvent],
   )
 
   const updateDiagnostics = useCallback((snapshot: GameRuntimeSnapshot): void => {
@@ -212,12 +220,12 @@ export const GameCanvas = ({
         runtime.setMovementLocked(false)
         break
       case 'intro':
-        setHoveredCharacter(null)
+        clearHotspotFocusAndHover()
         runtime.setMovementLocked(true)
         if (state.introStep === 'zhenyaExit' && enteredTransition) runtime.startIntroExit()
         break
       case 'reveal':
-        setHoveredCharacter(null)
+        clearHotspotFocusAndHover()
         runtime.setMovementLocked(true)
         if (state.pendingRevealId !== null && enteredTransition) {
           runtime.startReveal(state.pendingRevealId, state.revealedCharacterIds.length === 4, motionIsReduced)
@@ -227,14 +235,14 @@ export const GameCanvas = ({
       case 'dialogue':
       case 'success':
       case 'finale':
-        setHoveredCharacter(null)
+        clearHotspotFocusAndHover()
         runtime.setMovementLocked(true)
         break
     }
   }, [
     motionIsReduced,
     runtime,
-    setHoveredCharacter,
+    clearHotspotFocusAndHover,
     state.introStep,
     state.pendingRevealId,
     state.phase,
