@@ -182,8 +182,29 @@ const startStory = async (page: Page): Promise<void> => {
   await expect(title.locator('h1, button')).toHaveCount(2)
   await page.getByRole('button', { name: 'Войти в сказку' }).click()
 
+  const canvas = canvasFor(page)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(canvas).toHaveAttribute('data-runtime-mode', 'intro-entry')
+  await expect
+    .poll(async () => {
+      const progress = Number(await canvas.getAttribute('data-entry-progress'))
+      const gateOpenness = Number(await canvas.getAttribute('data-gate-openness'))
+      const heroCell = parseCell(await canvas.getAttribute('data-hero-cell'))
+      return (
+        (await canvas.getAttribute('data-entry-stage')) === 'entering' &&
+        progress > 0 &&
+        progress < 1 &&
+        gateOpenness === 1 &&
+        heroCell.y > Math.floor(WORLD.heroStart.y / WORLD.cellSize)
+      )
+    })
+    .toBe(true)
+
   const intro = page.getByRole('dialog')
-  await expect(intro).toContainText(INTRO)
+  await expect(intro).toContainText(INTRO, { timeout: 12_000 })
+  await expect(canvas).toHaveAttribute('data-entry-stage', 'finished')
+  await expect(canvas).toHaveAttribute('data-entry-progress', '1.00')
+  await expect(canvas).toHaveAttribute('data-gate-openness', '0.00')
   await intro.click({ position: { x: 80, y: 80 } })
   await page.getByRole('button', { name: 'Продолжить' }).click()
   await page.locator('.game-canvas__hotspot[aria-label="Поговорить с Фраем"]').waitFor({ state: 'attached', timeout: 12_000 })

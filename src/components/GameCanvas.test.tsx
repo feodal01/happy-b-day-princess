@@ -30,6 +30,7 @@ const snapshot = (overrides: Partial<GameRuntimeSnapshot> = {}): GameRuntimeSnap
   movementLocked: false,
   hero: { position: { ...WORLD.heroStart }, direction: 'up', moving: false },
   camera: { x: 960, y: 1280 },
+  cameraScale: 1,
   viewport: { x: 1280, y: 720 },
   roomId: 'grand-hall',
   path: [],
@@ -40,6 +41,7 @@ const snapshot = (overrides: Partial<GameRuntimeSnapshot> = {}): GameRuntimeSnap
       { position: { ...WORLD.npcs[id].position }, direction: 'down', moving: false },
     ]),
   ) as GameRuntimeSnapshot['npcs'],
+  introEntry: null,
   reveal: null,
   ...overrides,
 })
@@ -51,6 +53,7 @@ const fakeRuntime = (initialSnapshot = snapshot()) => {
     update: vi.fn(() => queuedEvents.splice(0)),
     requestFloorTarget: vi.fn(() => ({ accepted: true })),
     requestCharacterInteraction: vi.fn(() => ({ accepted: true })),
+    startIntroEntry: vi.fn(),
     startIntroExit: vi.fn(),
     startReveal: vi.fn(),
     setMovementLocked: vi.fn(),
@@ -67,6 +70,7 @@ const fakeRuntime = (initialSnapshot = snapshot()) => {
 }
 
 const callbacks = {
+  onIntroEntryFinished: vi.fn(),
   onIntroFinished: vi.fn(),
   onCharacterReached: vi.fn(),
   onRevealFinished: vi.fn(),
@@ -145,6 +149,71 @@ afterEach(() => {
 })
 
 describe('GameCanvas quest synchronization', () => {
+  it('starts entry once, locks input, plays the door cue, and forwards its completion event', () => {
+    const raf = installRafHarness()
+    const fake = fakeRuntime()
+    const onAudioCue = vi.fn()
+    const entry = stateFor({ phase: 'intro', introStep: 'entry' })
+    const view = render(
+      <GameCanvas
+        {...propsFor(entry)}
+        onAudioCue={onAudioCue}
+        runtimeFactory={() => fake.runtime}
+        reducedMotion
+      />,
+    )
+
+    view.rerender(
+      <GameCanvas
+        {...propsFor({ ...entry })}
+        onAudioCue={onAudioCue}
+        runtimeFactory={() => fake.runtime}
+        reducedMotion
+      />,
+    )
+    expect(fake.runtime.setMovementLocked).toHaveBeenLastCalledWith(true)
+    expect(fake.runtime.startIntroEntry).toHaveBeenCalledTimes(1)
+    expect(fake.runtime.startIntroEntry).toHaveBeenCalledWith(true)
+    expect(onAudioCue).toHaveBeenCalledOnce()
+    expect(onAudioCue).toHaveBeenCalledWith('door')
+
+    raf.flush(0)
+    fake.queue({ type: 'INTRO_ENTRY_FINISHED' })
+    raf.flush(16)
+    expect(callbacks.onIntroEntryFinished).toHaveBeenCalledOnce()
+  })
+
+  it('publishes observable entry progress, gate state, and zoom in Canvas diagnostics', () => {
+    const raf = installRafHarness()
+    const fake = fakeRuntime(snapshot({
+      mode: 'intro-entry',
+      movementLocked: true,
+      cameraScale: 0.9,
+      introEntry: {
+        progress: 0.42,
+        stage: 'entering',
+        gateOpenness: 1,
+        reducedMotion: false,
+        finished: false,
+      },
+    }))
+    render(
+      <GameCanvas
+        {...propsFor(stateFor({ phase: 'intro', introStep: 'entry' }))}
+        runtimeFactory={() => fake.runtime}
+        reducedMotion={false}
+      />,
+    )
+
+    raf.flush(0)
+    const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
+    expect(canvas).toHaveAttribute('data-runtime-mode', 'intro-entry')
+    expect(canvas).toHaveAttribute('data-camera', '960.00,1280.00,0.90')
+    expect(canvas).toHaveAttribute('data-entry-stage', 'entering')
+    expect(canvas).toHaveAttribute('data-entry-progress', '0.42')
+    expect(canvas).toHaveAttribute('data-gate-openness', '1.00')
+  })
+
   it('maps phases to locks and starts each transition token exactly once', () => {
     installRafHarness()
     const fake = fakeRuntime()
@@ -359,6 +428,69 @@ describe('GameCanvas quest synchronization', () => {
     expect(callbacks.onGateClicked).toHaveBeenCalledOnce()
   })
 
+  it('converts Canvas pointer coordinates through the entry camera zoom', () => {
+    installRafHarness()
+    const fake = fakeRuntime(snapshot({
+      camera: { x: 100, y: 50 },
+      cameraScale: 0.8,
+      viewport: { x: 1000, y: 500 },
+    }))
+    render(
+      <GameCanvas {...propsFor(stateFor({ phase: 'explore' }))} runtimeFactory={() => fake.runtime} reducedMotion={false} />,
+    )
+    const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 1000,
+      bottom: 500,
+      width: 1000,
+      height: 500,
+      toJSON: () => ({}),
+    })
+
+    fireEvent.click(canvas, { clientX: 240, clientY: 200 })
+
+    expect(fake.runtime.requestFloorTarget).toHaveBeenCalledWith({ x: 400, y: 300 })
+  })
+
+  it('preserves a blocked world point and projects its brief mark through the live camera', () => {
+    installRafHarness()
+    const fake = fakeRuntime(snapshot({
+      camera: { x: 100, y: 50 },
+      cameraScale: 0.8,
+      viewport: { x: 1000, y: 500 },
+    }))
+    vi.mocked(fake.runtime.requestFloorTarget).mockReturnValue({
+      accepted: false,
+      event: { type: 'PATH_BLOCKED', worldPoint: { x: 400, y: 300 } },
+    })
+    render(
+      <GameCanvas {...propsFor(stateFor({ phase: 'explore' }))} runtimeFactory={() => fake.runtime} reducedMotion={false} />,
+    )
+    const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      x: 10,
+      y: 20,
+      left: 10,
+      top: 20,
+      right: 1010,
+      bottom: 520,
+      width: 1000,
+      height: 500,
+      toJSON: () => ({}),
+    })
+
+    fireEvent.click(canvas, { clientX: 250, clientY: 220 })
+
+    expect(callbacks.onPathBlocked).toHaveBeenCalledWith({
+      worldPoint: { x: 400, y: 300 },
+      screenPoint: { x: 250, y: 220 },
+    })
+  })
+
   it('updates room and browser diagnostics imperatively without a frame rerender', () => {
     const raf = installRafHarness()
     const fake = fakeRuntime(snapshot({
@@ -464,6 +596,51 @@ describe('GameCanvas quest synchronization', () => {
 })
 
 describe('renderGameFrame', () => {
+  it('opens the south gate for Ksyusha to pass and renders it closed again before speech', () => {
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+    runtime.startIntroEntry(false)
+    runtime.update(360)
+    const openContext = recordingCanvasContext()
+
+    renderGameFrame(openContext.context, assets, runtime.snapshot(), stateFor({ phase: 'intro', introStep: 'entry' }), {
+      hoveredCharacterId: null,
+      devicePixelRatio: 1,
+    })
+
+    expect(openContext.drawImage.mock.calls.filter(([image]) => image === assets.images['castle-props'])).toHaveLength(3)
+
+    runtime.update(1440)
+    const closedContext = recordingCanvasContext()
+    renderGameFrame(closedContext.context, assets, runtime.snapshot(), stateFor({ phase: 'intro', introStep: 'speech' }), {
+      hoveredCharacterId: null,
+      devicePixelRatio: 1,
+    })
+    expect(closedContext.drawImage.mock.calls.filter(([image]) => image === assets.images['castle-props'])).toHaveLength(4)
+  })
+
+  it('applies the runtime camera zoom to the world transform', () => {
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+    runtime.startIntroEntry(false)
+    runtime.update(300)
+    const runtimeSnapshot = runtime.snapshot()
+    const { context } = recordingCanvasContext()
+
+    renderGameFrame(context, assets, runtimeSnapshot, stateFor({ phase: 'intro', introStep: 'entry' }), {
+      hoveredCharacterId: null,
+      devicePixelRatio: 2,
+    })
+
+    expect(context.setTransform).toHaveBeenNthCalledWith(
+      2,
+      2 * runtimeSnapshot.cameraScale,
+      0,
+      0,
+      2 * runtimeSnapshot.cameraScale,
+      0,
+      0,
+    )
+  })
+
   it('clears once, disables smoothing, and draws only the dynamic/foreground prop frames around actors', () => {
     const { context, drawImage } = recordingCanvasContext()
     const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })

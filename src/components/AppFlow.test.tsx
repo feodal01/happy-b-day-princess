@@ -27,10 +27,23 @@ let renderedSurfaces: GameSurfaceProps[] = []
 
 const TestGameSurface = (props: GameSurfaceProps) => {
   renderedSurfaces.push(props)
-  const { state, onIntroFinished, onCharacterReached, onRevealFinished, onGateClicked, onPathBlocked } = props
+  const {
+    state,
+    onIntroEntryFinished,
+    onIntroFinished,
+    onCharacterReached,
+    onRevealFinished,
+    onGateClicked,
+    onPathBlocked,
+  } = props
   return (
     <div data-testid="game-surface">
       <output data-testid="surface-phase">{state.phase}</output>
+      {state.phase === 'intro' && state.introStep === 'entry' ? (
+        <button type="button" onClick={() => onIntroEntryFinished?.()}>
+          Завершить вход
+        </button>
+      ) : null}
       {state.phase === 'intro' && state.introStep === 'zhenyaExit' ? (
         <button type="button" onClick={onIntroFinished}>
           Завершить вступление
@@ -56,7 +69,12 @@ const TestGameSurface = (props: GameSurfaceProps) => {
           <button type="button" onClick={onGateClicked}>
             Проверить ворота
           </button>
-          <button type="button" onClick={onPathBlocked}>
+          <button
+            type="button"
+            onClick={() =>
+              onPathBlocked({ worldPoint: { x: 400, y: 300 }, screenPoint: { x: 321, y: 456 } })
+            }
+          >
             Проверить закрытый путь
           </button>
         </>
@@ -72,6 +90,8 @@ const TestGameSurface = (props: GameSurfaceProps) => {
 
 const startAndFinishIntro = async (user: ReturnType<typeof userEvent.setup>): Promise<void> => {
   await user.click(await screen.findByRole('button', { name: 'Войти в сказку' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Завершить вход' }))
   const intro = screen.getByRole('dialog')
   fireEvent.click(intro)
   expect(intro).toHaveTextContent(INTRO)
@@ -352,11 +372,24 @@ describe('App audio wiring', () => {
     const user = userEvent.setup()
     render(<App GameSurface={TestGameSurface} loadAssets={immediatelyLoaded} audioEngine={audio} />)
     await user.click(await screen.findByRole('button', { name: 'Войти в сказку' }))
+    await user.click(screen.getByRole('button', { name: 'Завершить вход' }))
     expect(screen.getByRole('dialog')).toHaveTextContent(INTRO)
   })
 })
 
 describe('App quest flow', () => {
+  it('waits for Ksyusha to finish entering before showing Zhenya speech', async () => {
+    const user = userEvent.setup()
+    render(<App GameSurface={TestGameSurface} loadAssets={immediatelyLoaded} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Войти в сказку' }))
+    expect(screen.getByTestId('surface-phase')).toHaveTextContent('intro')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Завершить вход' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent(INTRO)
+  })
+
   it('leaves a riddle through Escape or the approved button without changing progress', async () => {
     const user = userEvent.setup()
     render(<App GameSurface={TestGameSurface} loadAssets={immediatelyLoaded} />)
@@ -379,6 +412,10 @@ describe('App quest flow', () => {
     render(<App GameSurface={TestGameSurface} loadAssets={immediatelyLoaded} />)
 
     await user.click(await screen.findByRole('button', { name: 'Войти в сказку' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Завершить вход' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Завершить вход' }))
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.getByRole('dialog')).toHaveTextContent(INTRO)
     fireEvent.click(screen.getByRole('dialog'))
@@ -508,6 +545,8 @@ describe('App quest flow', () => {
     ).toBeVisible()
     expect(document.querySelector('.game-notice')).toHaveAttribute('aria-atomic', 'true')
     await user.click(screen.getByRole('button', { name: 'Проверить закрытый путь' }))
-    expect(screen.getByTestId('path-blocked-mark')).toBeVisible()
+    const blockedMark = screen.getByTestId('path-blocked-mark')
+    expect(blockedMark).toBeVisible()
+    expect(blockedMark.parentElement).toHaveStyle({ left: '321px', top: '456px' })
   })
 })

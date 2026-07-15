@@ -17,6 +17,31 @@ const permutations = <T,>(items: readonly T[]): T[][] =>
       )
 
 describe('questReducer', () => {
+  it('starts with the castle entry before the intro speech', () => {
+    expect(questReducer(initialQuestState, { type: 'START' })).toMatchObject({
+      phase: 'intro',
+      introStep: 'entry',
+    })
+  })
+
+  it('advances from entry to speech exactly once and rejects out-of-order intro actions', () => {
+    const entry = questReducer(initialQuestState, { type: 'START' })
+    const speech = questReducer(entry, { type: 'FINISH_INTRO_ENTRY' })
+
+    expect(speech).toMatchObject({ phase: 'intro', introStep: 'speech' })
+    expect(questReducer(speech, { type: 'FINISH_INTRO_ENTRY' })).toEqual(speech)
+    expect(questReducer(entry, { type: 'BEGIN_INTRO_EXIT' })).toEqual(entry)
+    expect(questReducer(entry, { type: 'FINISH_INTRO' })).toEqual(entry)
+  })
+
+  it('starts a fresh entry after restart', () => {
+    const entry = questReducer(initialQuestState, { type: 'START' })
+    const speech = questReducer(entry, { type: 'FINISH_INTRO_ENTRY' })
+    const restarted = questReducer(speech, { type: 'RESTART' })
+
+    expect(questReducer(restarted, { type: 'START' })).toMatchObject({ phase: 'intro', introStep: 'entry' })
+  })
+
   it('does not change progress when a dialogue is closed', () => {
     const talking = questReducer({ ...initialQuestState, phase: 'explore' }, { type: 'OPEN_DIALOGUE', characterId: 'fry' })
     expect(questReducer(talking, { type: 'CLOSE_DIALOGUE' })).toMatchObject({ phase: 'explore', revealedCharacterIds: [] })

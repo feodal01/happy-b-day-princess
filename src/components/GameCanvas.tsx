@@ -18,15 +18,21 @@ import type { CharacterId, QuestState } from '../quest/types'
 export interface GameSurfaceProps {
   state: QuestState
   assets: LoadedGameAssets
+  onIntroEntryFinished: () => void
   onIntroFinished: () => void
   onCharacterReached: (characterId: CharacterId) => void
   onRevealFinished: (characterId: CharacterId) => void
   onGateClicked: () => void
-  onPathBlocked: () => void
+  onPathBlocked: (notice: PathBlockedNotice) => void
   onAudioCue?: (cue: GameAudioCue) => void
 }
 
 export type GameAudioCue = 'step' | 'door' | 'star' | 'gift' | 'finale'
+
+export interface PathBlockedNotice {
+  worldPoint: Vec2
+  screenPoint: Vec2
+}
 
 export interface GameCanvasProps extends GameSurfaceProps {
   runtimeFactory?: () => GameRuntime
@@ -87,13 +93,28 @@ const pointerWorldPoint = (
   return screenToWorld(
     { x: event.clientX - bounds.left, y: event.clientY - bounds.top },
     snapshot.camera,
-    scale,
+    scale * snapshot.cameraScale,
   )
+}
+
+const worldScreenPoint = (
+  worldPoint: Vec2,
+  canvas: HTMLCanvasElement,
+  snapshot: GameRuntimeSnapshot,
+): Vec2 => {
+  const bounds = canvas.getBoundingClientRect()
+  const displayScale = bounds.width > 0 && snapshot.viewport.x > 0 ? bounds.width / snapshot.viewport.x : 1
+  const scale = displayScale * snapshot.cameraScale
+  return {
+    x: bounds.left + (worldPoint.x - snapshot.camera.x) * scale,
+    y: bounds.top + (worldPoint.y - snapshot.camera.y) * scale,
+  }
 }
 
 export const GameCanvas = ({
   state,
   assets,
+  onIntroEntryFinished,
   onIntroFinished,
   onCharacterReached,
   onRevealFinished,
@@ -139,6 +160,9 @@ export const GameCanvas = ({
         case 'CHARACTER_REACHED':
           onCharacterReached(event.characterId)
           break
+        case 'INTRO_ENTRY_FINISHED':
+          onIntroEntryFinished()
+          break
         case 'INTRO_EXIT_FINISHED':
           onIntroFinished()
           break
@@ -149,7 +173,12 @@ export const GameCanvas = ({
           onGateClicked()
           break
         case 'PATH_BLOCKED':
-          onPathBlocked()
+          if (canvasRef.current !== null) {
+            onPathBlocked({
+              worldPoint: { ...event.worldPoint },
+              screenPoint: worldScreenPoint(event.worldPoint, canvasRef.current, latestSnapshotRef.current),
+            })
+          }
           break
         case 'ROOM_CHANGED':
           onAudioCue?.('door')
@@ -160,7 +189,7 @@ export const GameCanvas = ({
           break
       }
     },
-    [onAudioCue, onCharacterReached, onGateClicked, onIntroFinished, onPathBlocked, onRevealFinished],
+    [onAudioCue, onCharacterReached, onGateClicked, onIntroEntryFinished, onIntroFinished, onPathBlocked, onRevealFinished],
   )
 
   const handleRequestResult = useCallback(
@@ -188,9 +217,14 @@ export const GameCanvas = ({
       wrapperBounds !== undefined && wrapperBounds.height > 0 && snapshot.viewport.y > 0
         ? wrapperBounds.height / snapshot.viewport.y
         : 1
+    const worldScaleX = scaleX * snapshot.cameraScale
+    const worldScaleY = scaleY * snapshot.cameraScale
     canvas.dataset.heroCell = `${heroCell.x},${heroCell.y}`
-    canvas.dataset.camera = `${snapshot.camera.x.toFixed(2)},${snapshot.camera.y.toFixed(2)},${scaleX.toFixed(2)}`
+    canvas.dataset.camera = `${snapshot.camera.x.toFixed(2)},${snapshot.camera.y.toFixed(2)},${worldScaleX.toFixed(2)}`
     canvas.dataset.runtimeMode = snapshot.mode
+    canvas.dataset.entryStage = snapshot.introEntry?.stage ?? ''
+    canvas.dataset.entryProgress = snapshot.introEntry?.progress.toFixed(2) ?? ''
+    canvas.dataset.gateOpenness = snapshot.introEntry?.gateOpenness.toFixed(2) ?? '0.00'
     canvas.dataset.hoveredCharacter = hoveredCharacterRef.current ?? ''
     canvas.dataset.giftStates = serializeGiftStates(currentState)
     canvas.dataset.revealLabel = currentRevealLabel(currentState)
@@ -205,11 +239,14 @@ export const GameCanvas = ({
       const hotspot = hotspotRefs.current[id]
       if (hotspot === undefined) continue
       const actor = snapshot.npcs[id]
-      hotspot.style.left = `${(actor.position.x - snapshot.camera.x) * scaleX}px`
-      hotspot.style.top = `${(actor.position.y - snapshot.camera.y) * scaleY}px`
+      const definition = assets.definitions[id]
+      hotspot.style.left = `${(actor.position.x - snapshot.camera.x) * worldScaleX}px`
+      hotspot.style.top = `${(actor.position.y - snapshot.camera.y) * worldScaleY}px`
+      hotspot.style.width = `${(definition.drawSize.width + 36) * worldScaleX}px`
+      hotspot.style.height = `${(definition.drawSize.height + 30) * worldScaleY}px`
       hotspot.hidden = snapshot.movementLocked
     }
-  }, [])
+  }, [assets])
 
   const handleFrame = useCallback(
     (snapshot: GameRuntimeSnapshot): void => {
@@ -256,6 +293,10 @@ export const GameCanvas = ({
       case 'intro':
         clearHotspotFocusAndHover()
         runtime.setMovementLocked(true)
+        if (state.introStep === 'entry' && enteredTransition) {
+          runtime.startIntroEntry(motionIsReduced)
+          onAudioCue?.('door')
+        }
         if (state.introStep === 'zhenyaExit' && enteredTransition) runtime.startIntroExit()
         break
       case 'reveal':
@@ -277,6 +318,7 @@ export const GameCanvas = ({
     motionIsReduced,
     runtime,
     clearHotspotFocusAndHover,
+    onAudioCue,
     state.introStep,
     state.pendingRevealId,
     state.phase,
@@ -357,8 +399,11 @@ export const GameCanvas = ({
         onPointerMove={handlePointerMove}
         onPointerLeave={() => setHoveredCharacter(null)}
         data-hero-cell={`${Math.floor(initialSnapshot.hero.position.x / WORLD.cellSize)},${Math.floor(initialSnapshot.hero.position.y / WORLD.cellSize)}`}
-        data-camera={`${initialSnapshot.camera.x.toFixed(2)},${initialSnapshot.camera.y.toFixed(2)},1.00`}
+        data-camera={`${initialSnapshot.camera.x.toFixed(2)},${initialSnapshot.camera.y.toFixed(2)},${initialSnapshot.cameraScale.toFixed(2)}`}
         data-runtime-mode={initialSnapshot.mode}
+        data-entry-stage={initialSnapshot.introEntry?.stage ?? ''}
+        data-entry-progress={initialSnapshot.introEntry?.progress.toFixed(2) ?? ''}
+        data-gate-openness={initialSnapshot.introEntry?.gateOpenness.toFixed(2) ?? '0.00'}
         data-hovered-character=""
         data-gift-states={serializeGiftStates(state)}
         data-reveal-label={currentRevealLabel(state)}
@@ -386,10 +431,10 @@ export const GameCanvas = ({
                 }}
                 style={{
                   position: 'absolute',
-                  left: actor.position.x - initialSnapshot.camera.x,
-                  top: actor.position.y - initialSnapshot.camera.y,
-                  width: definition.drawSize.width + 36,
-                  height: definition.drawSize.height + 30,
+                  left: (actor.position.x - initialSnapshot.camera.x) * initialSnapshot.cameraScale,
+                  top: (actor.position.y - initialSnapshot.camera.y) * initialSnapshot.cameraScale,
+                  width: (definition.drawSize.width + 36) * initialSnapshot.cameraScale,
+                  height: (definition.drawSize.height + 30) * initialSnapshot.cameraScale,
                   transform: 'translate(-50%, -85%)',
                   background: 'transparent',
                   border: 0,

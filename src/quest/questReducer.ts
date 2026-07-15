@@ -15,7 +15,11 @@ export const questReducer = (state: QuestState, action: QuestAction): QuestState
   switch (action.type) {
     case 'START':
       if (state.phase !== 'title') return state
-      return { ...initialQuestState, phase: 'intro', introStep: 'speech' }
+      return { ...initialQuestState, phase: 'intro', introStep: 'entry' }
+
+    case 'FINISH_INTRO_ENTRY':
+      if (state.phase !== 'intro' || state.introStep !== 'entry') return state
+      return { ...state, introStep: 'speech' }
 
     case 'BEGIN_INTRO_EXIT':
       if (state.phase !== 'intro' || state.introStep !== 'speech') return state

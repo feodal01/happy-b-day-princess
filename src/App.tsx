@@ -2,8 +2,13 @@ import { useCallback, useEffect, useReducer, useRef, useState, type ComponentTyp
 import { createAudioEngine, type AudioEngine } from './audio/audioEngine'
 import { DialoguePanel } from './components/DialoguePanel'
 import { FinaleModal } from './components/FinaleModal'
-import { GameCanvas, type GameAudioCue, type GameSurfaceProps } from './components/GameCanvas'
-import { GameNotice, type GameNoticeKind } from './components/GameNotice'
+import {
+  GameCanvas,
+  type GameAudioCue,
+  type GameSurfaceProps,
+  type PathBlockedNotice,
+} from './components/GameCanvas'
+import { GameNotice } from './components/GameNotice'
 import { LoadingScreen } from './components/LoadingScreen'
 import { ProgressPlaque } from './components/ProgressPlaque'
 import { SoundToggle } from './components/SoundToggle'
@@ -23,6 +28,8 @@ type AssetLoadState =
   | { status: 'ready'; assets: LoadedGameAssets }
   | { status: 'error'; error: Error }
 
+type NoticeState = { kind: 'gate' } | ({ kind: 'path-blocked' } & PathBlockedNotice)
+
 export interface AppProps {
   GameSurface?: ComponentType<GameSurfaceProps>
   loadAssets?: () => Promise<LoadedGameAssets>
@@ -35,7 +42,7 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
   const [questState, dispatch] = useReducer(questReducer, initialQuestState)
   const [assetState, setAssetState] = useState<AssetLoadState>({ status: 'loading' })
   const [loadAttempt, setLoadAttempt] = useState(0)
-  const [notice, setNotice] = useState<GameNoticeKind | null>(null)
+  const [notice, setNotice] = useState<NoticeState | null>(null)
   const [soundEnabled, setSoundEnabled] = useState(true)
   const loadTokenRef = useRef(0)
   const sessionRef = useRef(0)
@@ -82,7 +89,7 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
 
   useEffect(() => {
     if (notice === null) return
-    const timeoutMs = notice === 'gate' ? 4200 : 900
+    const timeoutMs = notice.kind === 'gate' ? 4200 : 900
     const timer = globalThis.setTimeout(() => setNotice(null), timeoutMs)
     return () => globalThis.clearTimeout(timer)
   }, [notice])
@@ -110,15 +117,19 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
     (characterId: CharacterId): void => dispatchForSession({ type: 'COMPLETE_REVEAL', characterId }),
     [dispatchForSession],
   )
+  const handleIntroEntryFinished = useCallback(
+    (): void => dispatchForSession({ type: 'FINISH_INTRO_ENTRY' }),
+    [dispatchForSession],
+  )
   const handleIntroFinished = useCallback(
     (): void => dispatchForSession({ type: 'FINISH_INTRO' }),
     [dispatchForSession],
   )
   const handleGateClicked = useCallback((): void => {
-    if (sessionRef.current === sessionId) setNotice('gate')
+    if (sessionRef.current === sessionId) setNotice({ kind: 'gate' })
   }, [sessionId])
-  const handlePathBlocked = useCallback((): void => {
-    if (sessionRef.current === sessionId) setNotice('path-blocked')
+  const handlePathBlocked = useCallback((blocked: PathBlockedNotice): void => {
+    if (sessionRef.current === sessionId) setNotice({ kind: 'path-blocked', ...blocked })
   }, [sessionId])
   const handleAudioCue = useCallback(
     (cue: GameAudioCue): void => {
@@ -200,6 +211,7 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
           key={`game-session-${sessionId}`}
           state={questState}
           assets={assetState.assets}
+          onIntroEntryFinished={handleIntroEntryFinished}
           onIntroFinished={handleIntroFinished}
           onCharacterReached={handleCharacterReached}
           onRevealFinished={handleRevealFinished}
@@ -209,7 +221,9 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
         />
         <ProgressPlaque count={questState.revealedCharacterIds.length} />
         <SoundToggle enabled={soundEnabled} onToggle={handleSoundToggle} />
-        {notice === null ? null : <GameNotice kind={notice} />}
+        {notice === null ? null : (
+          <GameNotice kind={notice.kind} position={notice.kind === 'path-blocked' ? notice.screenPoint : undefined} />
+        )}
       </div>
 
       {questState.phase === 'intro' && questState.introStep === 'speech' ? (

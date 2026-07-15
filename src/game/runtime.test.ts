@@ -103,6 +103,67 @@ describe('createGameRuntime movement', () => {
 })
 
 describe('createGameRuntime cut scenes', () => {
+  it('exposes the accepted entry cutscene command', () => {
+    expect(createGameRuntime()).toHaveProperty('startIntroEntry', expect.any(Function))
+  })
+
+  it('opens the south gate and visibly walks Ksyusha into the hall with a soft camera zoom', () => {
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+    runtime.startIntroEntry(false)
+    const initial = runtime.snapshot()
+
+    expect(initial).toMatchObject({
+      mode: 'intro-entry',
+      movementLocked: true,
+      hero: { position: { x: 1600, y: 1988 }, direction: 'up', moving: false },
+      cameraScale: 0.88,
+      introEntry: { stage: 'opening', progress: 0, gateOpenness: 0, finished: false },
+    })
+    expect(runtime.requestFloorTarget({ x: 1600, y: 1710 })).toEqual({ accepted: false })
+    expect(runtime.requestCharacterInteraction('fry')).toEqual({ accepted: false })
+
+    runtime.update(300)
+    const opened = runtime.snapshot()
+    expect(opened.introEntry?.progress).toBeGreaterThan(0)
+    expect(opened.introEntry?.gateOpenness).toBeGreaterThan(0)
+    expect(opened.cameraScale).toBeGreaterThan(0.88)
+    expect(opened.cameraScale).toBeLessThan(1)
+
+    runtime.update(650)
+    const entering = runtime.snapshot()
+    expect(entering.introEntry).toMatchObject({ stage: 'entering', gateOpenness: 1, finished: false })
+    expect(entering.hero.moving).toBe(true)
+    expect(entering.hero.position.y).toBeLessThan(1988)
+    expect(entering.hero.position.y).toBeGreaterThan(WORLD.heroStart.y)
+
+    const progressBeforeRepeat = entering.introEntry?.progress
+    runtime.startIntroEntry(false)
+    expect(runtime.snapshot().introEntry?.progress).toBe(progressBeforeRepeat)
+  })
+
+  it('closes the gate before finishing entry exactly once at the normal exploration anchor', () => {
+    for (const reducedMotion of [false, true]) {
+      const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+      const events: GameEvent[] = []
+      runtime.startIntroEntry(reducedMotion)
+      runUntil(runtime, events, () => events.some((event) => event.type === 'INTRO_ENTRY_FINISHED'))
+
+      expect(runtime.snapshot()).toMatchObject({
+        mode: 'idle',
+        movementLocked: true,
+        hero: { position: WORLD.heroStart, direction: 'up', moving: false },
+        camera: { x: 960, y: 1280 },
+        cameraScale: 1,
+        introEntry: { stage: 'finished', progress: 1, gateOpenness: 0, finished: true, reducedMotion },
+      })
+      expect(events.filter((event) => event.type === 'INTRO_ENTRY_FINISHED')).toEqual([
+        { type: 'INTRO_ENTRY_FINISHED' },
+      ])
+      runFrames(runtime, 120, events)
+      expect(events.filter((event) => event.type === 'INTRO_ENTRY_FINISHED')).toHaveLength(1)
+    }
+  })
+
   it('finishes the intro only when Zhenya reaches his exact throne anchor', () => {
     const runtime = createGameRuntime()
     const events: GameEvent[] = []

@@ -3,7 +3,7 @@ export type QuestPhase = 'title' | 'intro' | 'explore' | 'dialogue' | 'success' 
 
 export interface QuestState {
   phase: QuestPhase
-  introStep: 'speech' | 'zhenyaExit' | null
+  introStep: 'entry' | 'speech' | 'zhenyaExit' | null
   revealedCharacterIds: readonly CharacterId[]
   activeCharacterId: CharacterId | null
   pendingRevealId: CharacterId | null
@@ -12,6 +12,7 @@ export interface QuestState {
 
 export type QuestAction =
   | { type: 'START' }
+  | { type: 'FINISH_INTRO_ENTRY' }
   | { type: 'BEGIN_INTRO_EXIT' }
   | { type: 'FINISH_INTRO' }
   | { type: 'OPEN_DIALOGUE'; characterId: CharacterId }

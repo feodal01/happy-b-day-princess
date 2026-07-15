@@ -264,7 +264,8 @@ export const renderGameFrame = (
   context.setTransform(1, 0, 0, 1, 0, 0)
   context.clearRect(0, 0, context.canvas.width, context.canvas.height)
   context.imageSmoothingEnabled = false
-  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+  const worldScale = pixelRatio * runtime.cameraScale
+  context.setTransform(worldScale, 0, 0, worldScale, 0, 0)
   context.translate(-runtime.camera.x, -runtime.camera.y)
 
   const renderItems = [
@@ -284,10 +285,15 @@ export const renderGameFrame = (
     }
     const object = objectsById.get(command.id)
     if (object !== undefined) {
+      const gateOpenness = object.id === 'closed-south-gate' ? (runtime.introEntry?.gateOpenness ?? 0) : 0
+      if (object.id === 'closed-south-gate' && gateOpenness >= 0.999) continue
       drawSprite(context, assets, {
         assetId: 'castle-props',
         frameId: object.assetFrameId,
-        position: object.worldPosition,
+        position: {
+          x: object.worldPosition.x,
+          y: object.worldPosition.y - (object.id === 'closed-south-gate' ? gateOpenness * object.drawSize.height : 0),
+        },
         drawSize: object.drawSize,
         anchor: object.anchor,
       })
