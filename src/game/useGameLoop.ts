@@ -27,13 +27,17 @@ export const useGameLoop = (
         accumulator += delta
         while (accumulator >= FIXED_STEP_MS) {
           const events = runtime.update(FIXED_STEP_MS)
-          for (const event of events) eventHandlerRef.current(event)
+          for (const event of events) {
+            eventHandlerRef.current(event)
+            if (!active) return
+          }
           accumulator -= FIXED_STEP_MS
         }
       }
       previousTime = time
+      if (!active) return
       frameHandlerRef.current(runtime.snapshot())
-      requestId = requestAnimationFrame(frame)
+      if (active) requestId = requestAnimationFrame(frame)
     }
 
     requestId = requestAnimationFrame(frame)

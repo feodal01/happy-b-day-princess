@@ -109,6 +109,7 @@ const recordingCanvasContext = () => {
 interface RafHarness {
   flush(time: number): void
   latest(): FrameRequestCallback | undefined
+  pendingCount(): number
 }
 
 const installRafHarness = (): RafHarness => {
@@ -128,6 +129,7 @@ const installRafHarness = (): RafHarness => {
       for (const callback of frameCallbacks) callback(time)
     },
     latest: () => [...pending.values()].at(-1),
+    pendingCount: () => pending.size,
   }
 }
 
@@ -209,6 +211,45 @@ describe('GameCanvas quest synchronization', () => {
     raf.flush(16)
     expect(callbacks.onCharacterReached).toHaveBeenCalledOnce()
     expect(callbacks.onCharacterReached).toHaveBeenCalledWith('fry')
+  })
+
+  it('clears a focused character hover as soon as an accepted movement request begins', () => {
+    installRafHarness()
+    const fake = fakeRuntime()
+    render(
+      <GameCanvas {...propsFor(stateFor({ phase: 'explore' }))} runtimeFactory={() => fake.runtime} reducedMotion={false} />,
+    )
+    const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
+    const fry = screen.getByRole('button', { name: 'Поговорить с Фраем' })
+
+    fireEvent.focus(fry)
+    expect(canvas).toHaveAttribute('data-hovered-character', 'fry')
+    fireEvent.click(fry)
+
+    expect(fake.runtime.requestCharacterInteraction).toHaveBeenCalledWith('fry')
+    expect(canvas).toHaveAttribute('data-hovered-character', '')
+    expect(fry).not.toHaveFocus()
+  })
+
+  it('clears character hover when the quest enters a movement-locked phase', () => {
+    installRafHarness()
+    const fake = fakeRuntime()
+    const view = render(
+      <GameCanvas {...propsFor(stateFor({ phase: 'explore' }))} runtimeFactory={() => fake.runtime} reducedMotion={false} />,
+    )
+    const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
+    fireEvent.focus(screen.getByRole('button', { name: 'Поговорить с Пандой' }))
+    expect(canvas).toHaveAttribute('data-hovered-character', 'panda')
+
+    view.rerender(
+      <GameCanvas
+        {...propsFor(stateFor({ phase: 'dialogue', activeCharacterId: 'panda', dialogueReturnPhase: 'explore' }))}
+        runtimeFactory={() => fake.runtime}
+        reducedMotion={false}
+      />,
+    )
+
+    expect(canvas).toHaveAttribute('data-hovered-character', '')
   })
 
   it('routes Canvas character and closed-gate clicks through runtime requests', () => {
@@ -299,6 +340,29 @@ describe('GameCanvas quest synchronization', () => {
     expect(fake.runtime.update).toHaveBeenNthCalledWith(1, 16)
     expect(fake.runtime.update).toHaveBeenNthCalledWith(2, 16)
     expect(fake.runtime.update).toHaveBeenNthCalledWith(3, 16)
+  })
+
+  it('does not schedule another frame when an event callback synchronously unmounts the surface', () => {
+    const raf = installRafHarness()
+    const fake = fakeRuntime()
+    let view: ReturnType<typeof render>
+    const unmountOnArrival = vi.fn(() => view.unmount())
+    view = render(
+      <GameCanvas
+        {...propsFor(stateFor({ phase: 'explore' }))}
+        onCharacterReached={unmountOnArrival}
+        runtimeFactory={() => fake.runtime}
+        reducedMotion={false}
+      />,
+    )
+
+    act(() => raf.flush(0))
+    expect(raf.pendingCount()).toBe(1)
+    fake.queue({ type: 'CHARACTER_REACHED', characterId: 'lena' })
+    act(() => raf.flush(16))
+
+    expect(unmountOnArrival).toHaveBeenCalledWith('lena')
+    expect(raf.pendingCount()).toBe(0)
   })
 })
 

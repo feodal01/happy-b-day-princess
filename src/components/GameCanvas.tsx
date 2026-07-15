@@ -113,6 +113,11 @@ export const GameCanvas = ({
   const motionIsReduced = reducedMotion ?? prefersReducedMotion()
   stateRef.current = state
 
+  const setHoveredCharacter = useCallback((characterId: CharacterId | null): void => {
+    hoveredCharacterRef.current = characterId
+    if (canvasRef.current !== null) canvasRef.current.dataset.hoveredCharacter = characterId ?? ''
+  }, [])
+
   const handleRuntimeEvent = useCallback(
     (event: GameEvent): void => {
       switch (event.type) {
@@ -144,9 +149,10 @@ export const GameCanvas = ({
 
   const handleRequestResult = useCallback(
     (result: RuntimeRequestResult): void => {
+      if (result.accepted) setHoveredCharacter(null)
       if (result.event !== undefined) handleRuntimeEvent(result.event)
     },
-    [handleRuntimeEvent],
+    [handleRuntimeEvent, setHoveredCharacter],
   )
 
   const updateDiagnostics = useCallback((snapshot: GameRuntimeSnapshot): void => {
@@ -206,10 +212,12 @@ export const GameCanvas = ({
         runtime.setMovementLocked(false)
         break
       case 'intro':
+        setHoveredCharacter(null)
         runtime.setMovementLocked(true)
         if (state.introStep === 'zhenyaExit' && enteredTransition) runtime.startIntroExit()
         break
       case 'reveal':
+        setHoveredCharacter(null)
         runtime.setMovementLocked(true)
         if (state.pendingRevealId !== null && enteredTransition) {
           runtime.startReveal(state.pendingRevealId, state.revealedCharacterIds.length === 4, motionIsReduced)
@@ -219,10 +227,19 @@ export const GameCanvas = ({
       case 'dialogue':
       case 'success':
       case 'finale':
+        setHoveredCharacter(null)
         runtime.setMovementLocked(true)
         break
     }
-  }, [motionIsReduced, runtime, state.introStep, state.pendingRevealId, state.phase, state.revealedCharacterIds.length])
+  }, [
+    motionIsReduced,
+    runtime,
+    setHoveredCharacter,
+    state.introStep,
+    state.pendingRevealId,
+    state.phase,
+    state.revealedCharacterIds.length,
+  ])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -246,11 +263,6 @@ export const GameCanvas = ({
     globalThis.addEventListener('resize', resize)
     return () => globalThis.removeEventListener('resize', resize)
   }, [runtime])
-
-  const setHoveredCharacter = useCallback((characterId: CharacterId | null): void => {
-    hoveredCharacterRef.current = characterId
-    if (canvasRef.current !== null) canvasRef.current.dataset.hoveredCharacter = characterId ?? ''
-  }, [])
 
   const requestCharacter = useCallback(
     (characterId: CharacterId): void => {

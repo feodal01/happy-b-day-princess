@@ -93,6 +93,26 @@ describe('asset manifest contract', () => {
 })
 
 describe('loadGameAssets', () => {
+  it('wraps an explicitly rejected manifest promise without starting image preload', async () => {
+    const manifestFailure = new Error('manifest unavailable')
+    let imageLoads = 0
+
+    await expect(
+      loadGameAssets({
+        loadManifest: () => Promise.reject(manifestFailure),
+        loadImage: async () => {
+          imageLoads += 1
+          return {} as HTMLImageElement
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: 'GameAssetError',
+      assetId: 'manifest',
+      cause: manifestFailure,
+    })
+    expect(imageLoads).toBe(0)
+  })
+
   it('rejects a malformed or non-local manifest as a manifest error', async () => {
     const malformed = {
       ...structuredClone(manifest),
