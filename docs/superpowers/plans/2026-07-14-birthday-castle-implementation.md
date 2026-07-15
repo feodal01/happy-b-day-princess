@@ -42,7 +42,7 @@
 
 ### Approved art and design contract
 
-- `docs/design/layout-blockout.html` — tracked, exact plan-A geometry.
+- `docs/design/layout-blockout.html` — tracked, exact accepted production geometry.
 - `docs/design/layout-blockout.png` — rendered 1440 × 900 geometry reference.
 - `docs/design/concept-primary.png` — accepted 1440 × 900 primary game screen.
 - `docs/design/design-system.md` — palette, typography, sprite scale, camera framing, layering, and allowed copy.
@@ -66,7 +66,7 @@
 ### World and engine
 
 - `src/game/geometry.ts` — vectors, rectangles, cells, coordinate conversion, and clamping.
-- `src/game/world.ts` — fixed plan-A rooms, doors, furniture footprints, NPC positions, and gift positions.
+- `src/game/world.ts` — fixed production rooms, doors, furniture footprints, NPC positions, and gift positions.
 - `src/game/world.test.ts` — topology, placements, footprints, portals, and reachability contract.
 - `src/game/navigation.ts` — deterministic shortest path and interaction-cell selection.
 - `src/game/navigation.test.ts` — obstacle, unreachable target, replacement path, and interaction tests.
@@ -153,12 +153,12 @@ Expected: the reviewed plan is tracked before visual production starts and the w
 - Create: `public/assets/title/title-castle.png`
 
 **Interfaces:**
-- Consumes: the approved design spec and plan-A room percentages.
+- Consumes: the approved design spec and accepted production room coordinates.
 - Produces: one approved concept, final local PNG assets, a machine-readable manifest, and these locked tokens: `#2f1f2a`, `#6f3f38`, `#9a5c52`, `#f6ddb9`, `#df8fad`, `#a45b73`, `#d6aa61`, `#fff3df`, `#4a2d36`.
 
-- [ ] **Step 1: Version the exact approved plan-A blockout**
+- [ ] **Step 1: Version the exact accepted production blockout**
 
-Use the already approved companion drawing at `.superpowers/brainstorm/6647-1784049551/content/castle-layout-v2.html` as the visual starting point, then create a self-contained tracked HTML/SVG drawing at `docs/design/layout-blockout.html` with a `3200 × 2000` viewBox and the exact room rectangles from the approved spec: hall `x 31–69%, y 31–100%`, throne `x 31–69%, y 0–31%`, library `x 0–31%, y 0–48%`, winter garden `x 0–31%, y 48–100%`, mirror gallery `x 69–100%, y 0–48%`, fireplace room `x 69–100%, y 48–100%`. Draw five direct hall doors, the closed south gate, the central table, required furniture blocks, NPC anchors, hero start, and broad walk corridors. Render it to `docs/design/layout-blockout.png` at `1440 × 900` and inspect it with `view_image`. If the ignored companion file is unavailable in a fresh checkout, reconstruct the same tracked blockout directly from these exact percentages and furnishings.
+Use the already approved companion drawing at `.superpowers/brainstorm/6647-1784049551/content/castle-layout-v2.html` as the visual starting point, then create a self-contained tracked HTML/SVG drawing at `docs/design/layout-blockout.html` with a `3200 × 2000` viewBox and these exact accepted production rectangles: hall `x=992–2208, y=620–2000`, throne `x=992–2208, y=0–620`, library `x=0–992, y=0–740`, winter garden `x=0–992, y=740–2000`, mirror gallery `x=2208–3200, y=0–740`, fireplace room `x=2208–3200, y=740–2000`. The corresponding boundaries are `x=992/2208` (`31%/69%`), `y=620` (`31%`) and `y=740` (`37%`). Draw five direct hall doors, the closed south gate, the central table with five black gifts, required furniture blocks, NPC anchors, hero start, and broad walk corridors. Render it to `docs/design/layout-blockout.png` at `1440 × 900` and inspect it with `view_image`. If the ignored companion file is unavailable in a fresh checkout, reconstruct the same tracked blockout directly from these exact coordinates and furnishings.
 
 Expected: all six zones share believable walls; none floats; every side room has one direct hall door; furniture does not close a corridor.
 
@@ -194,7 +194,7 @@ Create the asset directories, then copy the concrete output path reported by the
 
 For every call use `referenced_image_paths: ["docs/design/layout-blockout.png", "docs/design/concept-primary.png"]`.
 
-- `castle-base`: exact same architectural floor and camera angle, no UI, characters, gifts, text, loose furniture, or particles; keep floors, continuous walls, rugs, built-ins, windows, fireplace structure, and wall decor. Post-process to exactly `3200 × 2000` with a deterministic center crop followed by nearest-neighbor scaling.
+- `castle-base`: exact same architectural floor and camera angle, no UI, characters, gifts, text, hall table, or particles; preserve the accepted rich baked furnishings, floors, continuous walls, rugs, built-ins, windows, fireplace structure, and wall decor. For the accepted source, center-crop `1586 × 992` to `1586 × 991`, then nearest-neighbor scale to exactly `3200 × 2000`.
 - `castle-props`: clean `4 × 4` atlas on perfectly flat `#00ff00`; separate matching top-down clusters for the central table, throne, library, winter garden, mirror gallery, fireplace seating, columns, sofas, cabinets, plants, fountain, candles, and foreground wall caps. Keep a transparent-safe gutter around every cell and no green inside subjects.
 
 After each call, copy the concrete output path returned by that call to `tmp/imagegen/castle-base-source.png` or `tmp/imagegen/castle-props-source.png`, respectively. Never select a directory-wide latest result.
@@ -254,7 +254,9 @@ Normalize each sheet to its declared pixel grid with nearest-neighbor sampling. 
 
 Create `docs/design/design-system.md` with the exact palette above, `image-rendering: pixelated`, world size `3200 × 2000`, source-to-world art scale `2`, hero draw height `104`, NPC draw heights from `76–88`, dialogue height `38vh`, wood-panel border `8px`, button minimum height `48px`, camera follow half-life `140ms`, hover glow `#f3ce78`, focus outline `3px solid #fff3df`, and the allowed visible-copy list from the approved design spec.
 
-Create `public/assets/manifest.json` with one entry per sheet/image. Each sheet entry must declare `src`, exact pixel dimensions, columns, rows, per-frame width/height, row semantics, anchor normalized to the point between feet, draw size, `critical`, and optional foreground-mask frame identifiers. Every source rectangle must derive from the grid metadata; the renderer must not invent rectangles.
+Create `public/assets/manifest.json` with one entry per sheet/image. Each sheet entry must declare `src`, exact pixel dimensions, columns, rows, per-frame width/height, row semantics, anchor normalized to the point between feet, draw size, and `critical`. The `castle-props` entry additionally partitions all sixteen frame identifiers into three exact, exhaustive, pairwise-disjoint sets: `dynamicPropFrameIds: ['hall-table']`; `foregroundOnlyFrameIds: ['foreground-wall-cap-west', 'foreground-wall-cap-east', 'closed-south-gate']`; and `bakedReferenceFrameIds` containing the other twelve frames, including `interior-double-door`. Every source rectangle derives from grid metadata; the renderer must not invent rectangles.
+
+Lock the world-object record to require `visualMode: baked | prop | foreground`, `assetFrameId`, `worldPosition`, `anchor`, `drawSize`, `footprint`, and `depthPolicy`. Baked objects remain authoritative for collision and placement but never emit draw commands; dynamic props draw before actors; foreground objects draw after actors.
 
 - [ ] **Step 10: Verify the asset contract**
 
@@ -266,7 +268,7 @@ file docs/design/concept-primary.png public/assets/world/*.png public/assets/cha
 git diff --check
 ```
 
-Expected: every listed asset is PNG; the base is exactly `3200 × 2000`; sheet dimensions divide by their declared grids; alpha assets have transparent corners; no required animation row is absent; no missing file or whitespace error. Compare `layout-blockout.png`, `concept-primary.png`, and the base together with `view_image`. Show the asset summary and request explicit approval before committing.
+Expected: every listed asset is PNG; the base is exactly `3200 × 2000`; sheet dimensions divide by their declared grids; alpha assets have transparent corners; no required animation row is absent; the castle-props policy sets are exhaustive and pairwise disjoint; no missing file or whitespace error. Compare `layout-blockout.png`, `concept-primary.png`, and the base together with `view_image`. Show the asset summary and request explicit approval before committing.
 
 - [ ] **Step 11: Commit the approved visual contract**
 
@@ -600,7 +602,7 @@ Expected: project configuration and quest-domain tests/implementation commit tog
 
 ---
 
-### Task 3: Implement plan-A geometry, navigation, and camera through TDD
+### Task 3: Implement accepted production geometry, navigation, and camera through TDD
 
 **Files:**
 - Create: `src/game/geometry.ts`
@@ -665,17 +667,17 @@ export function findPath(grid: WalkGrid, start: Cell, goal: Cell): Cell[] | null
 export function findInteractionPath(grid: WalkGrid, start: Cell, occupied: Cell): Cell[] | null
 ```
 
-- [ ] **Step 4: Write failing plan-A world-contract tests**
+- [ ] **Step 4: Write failing production-world contract tests**
 
-Assert exact world size and six room rectangles, five direct hall portals, the permanently closed south gate, unique NPC and gift anchors, and a complete furniture/object manifest. For every object require `assetFrameId`, `anchor`, `worldPosition`, `footprint`, `depthPolicy`, and an optional `frontMaskFrameId`. Assert every footprint stays inside its room, every interaction point is walkable, and a path exists from the hero start through each hall portal to all five NPC interaction cells.
+Assert exact world size and the six accepted room rectangles split at `x=992/2208`, `y=620`, and side-room `y=740`; five direct hall portals with manifest `world.geometry.doors` as the source of truth: `door-library` at `x=992, y=620–718`, `door-winter-garden` at `x=992, y=1068–1164`, `door-throne` at `y=620, x=1490–1710`, `door-mirror-gallery` at `x=2208, y=620–718`, and `door-fireplace` at `x=2208, y=1068–1164`; the permanently closed south gate; unique NPC and gift anchors; and a complete furniture/object manifest. Assert every portal record has its exact ID, connected rooms, orientation, wall coordinate, and `from`/`to` span. For every object require `visualMode: baked | prop | foreground`, `assetFrameId`, `worldPosition`, `anchor`, `drawSize`, `footprint`, and `depthPolicy`. Assert every footprint stays inside its room, every interaction point is walkable, and a path exists from the hero start through each hall portal to all five NPC interaction cells.
 
 Run: `npm test -- src/game/world.test.ts`
 
 Expected: FAIL because the world definition does not exist.
 
-- [ ] **Step 5: Define the real plan-A world**
+- [ ] **Step 5: Define the accepted production world**
 
-Use `WORLD_WIDTH = 3200`, `WORLD_HEIGHT = 2000`, `CELL_SIZE = 32`. Define room rectangles from the exact plan-A percentages, one south entrance, five direct hall doors, hero start `{ x: 1600, y: 1810 }`, table center `{ x: 1600, y: 1210 }`, NPC positions, and interaction radius `112`. Define every furniture placement from the accepted blockout with a manifest frame, anchor, world position, collision footprint, depth policy, and optional foreground mask. Build the grid by blocking walls and footprints and reopening each door corridor at least `96` world pixels wide.
+Use `WORLD_WIDTH = 3200`, `WORLD_HEIGHT = 2000`, `CELL_SIZE = 32`. Define exact room rectangles from `x=992/2208`, throne/hall `y=620`, and side-room split `y=740`; one south entrance; and the five direct hall doors from manifest `world.geometry.doors` at these exact spans: `door-library` `x=992, y=620–718`, `door-winter-garden` `x=992, y=1068–1164`, `door-throne` `y=620, x=1490–1710`, `door-mirror-gallery` `x=2208, y=620–718`, and `door-fireplace` `x=2208, y=1068–1164`. Define hero start `{ x: 1600, y: 1810 }`, table center `{ x: 1600, y: 1210 }`, NPC positions, and interaction radius `112`. Define every furniture placement from the accepted blockout with the required world-object fields. Assign `baked` to integrated reference furniture, `prop` only to `hall-table`, and `foreground` only to the two wall caps and closed south gate. Build the grid by blocking walls and footprints and reopening each door corridor at least `96` world pixels wide.
 
 - [ ] **Step 6: Write failing camera tests**
 
@@ -755,6 +757,8 @@ Create a Node-environment test that reads `public/assets/manifest.json`, resolve
 - Lena, Fry, Jessie, and Panda declare four idle and four reaction frames;
 - Zhenya also declares four north-walk frames;
 - gifts declare the fixed `Fry/Panda/Lena/Jessie/Zhenya × enchanted/colored/open` grid;
+- the flattened sixteen `castle-props.frameIds` are partitioned exactly into `dynamicPropFrameIds`, `foregroundOnlyFrameIds`, and `bakedReferenceFrameIds`;
+- those three sets are pairwise disjoint and their union is exhaustive, with `hall-table` as the only dynamic prop, the two wall caps plus closed gate as the only foreground frames, and all other twelve frames—including `interior-double-door`—baked;
 - every critical URL is local and contains no `http:`, `https:`, or protocol-relative prefix.
 
 Inject a fake `loadManifest` and `loadImage` into `loadGameAssets`. Assert that a failed or malformed local manifest rejects with `GameAssetError` naming `manifest`, all image loads start before resolution, a failed critical image rejects naming that key, and retrying with working loaders resolves a complete immutable `LoadedGameAssets` record.
@@ -767,18 +771,20 @@ Expected: FAIL because `assets.ts` and its loader do not exist.
 
 - [ ] **Step 3: Implement the manifest validator and parallel preload**
 
-Fetch `./assets/manifest.json` through an injectable local `loadManifest` function; do not import a Vite `public/` file into the module graph. Treat it as the only source for URLs, grid dimensions, row semantics, anchors, draw sizes, foreground-mask identifiers, and critical flags, and validate it before loading. `loadGameAssets({ loadManifest = browserManifestLoader, loadImage = browserImageLoader } = {})` starts all image promises together with `Promise.all`, returns the parsed manifest plus a typed frozen image record, and throws `GameAssetError(assetId, cause)` for a manifest or critical-image failure. Sound is not part of raster preload. The renderer receives source rectangles computed from manifest cells; it contains no magic atlas coordinates.
+Fetch `./assets/manifest.json` through an injectable local `loadManifest` function; do not import a Vite `public/` file into the module graph. Treat it as the only source for URLs, grid dimensions, row semantics, anchors, draw sizes, the exhaustive castle-props frame policy, and critical flags, and validate it before loading. Reject missing, overlapping, duplicate, or non-exhaustive policy sets. `loadGameAssets({ loadManifest = browserManifestLoader, loadImage = browserImageLoader } = {})` starts all image promises together with `Promise.all`, returns the parsed manifest plus a typed frozen image record, and throws `GameAssetError(assetId, cause)` for a manifest or critical-image failure. Sound is not part of raster preload. The renderer receives source rectangles computed from manifest cells; it contains no magic atlas coordinates.
 
 - [ ] **Step 4: Write failing render-model tests**
 
-Assert that opaque background draws before actors, actors sort by their bottom `y`, foreground masks draw after actors, and a hovered character's render command carries the exact approved glow `#f3ce78`. Assert that ordinary reveal samples progress through `fly`, `lift`, `burst`, `label`, and `return` at exact normalized boundaries `0`, `.22`, `.48`, `.72`, `.88`, `1`. Also assert that `sampleReveal(progress, true)` includes castle lights, five orbiting lights, petals, and confetti before completion while `sampleReveal(progress, false)` does not.
+Assert that the opaque background draws first; objects with `visualMode: baked` never reach `buildRenderList` or the renderer; the single dynamic `prop` frame draws before actors; actors sort by their bottom `y`; and `foreground` frames draw after actors. Assert that a hovered character's render command carries the exact approved glow `#f3ce78`. Assert that ordinary reveal samples progress through `fly`, `lift`, `burst`, `label`, and `return` at exact normalized boundaries `0`, `.22`, `.48`, `.72`, `.88`, `1`. Also assert that `sampleReveal(progress, true)` includes castle lights, five orbiting lights, petals, and confetti before completion while `sampleReveal(progress, false)` does not.
 
 ```ts
 expect(buildRenderList([
-  { id: 'sofa-front', layer: 'foreground', bottomY: 900 },
+  { id: 'library-cluster', visualMode: 'baked', bottomY: 650 },
+  { id: 'hall-table', visualMode: 'prop', bottomY: 620 },
+  { id: 'closed-south-gate', visualMode: 'foreground', bottomY: 1900 },
   { id: 'ksyusha', layer: 'actor', bottomY: 820 },
   { id: 'fry', layer: 'actor', bottomY: 700 },
-])).toEqual(['fry', 'ksyusha', 'sofa-front'])
+])).toEqual(['hall-table', 'fry', 'ksyusha', 'closed-south-gate'])
 
 expect(sampleReveal(0.5, false).stage).toBe('burst')
 expect(sampleReveal(0.8, true).celebrationAlpha).toBeGreaterThan(0)

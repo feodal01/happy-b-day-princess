@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link rel="icon" href="data:,"/>
+  <title>Ксюша и Замок пяти тайн — производственный план</title>
+  <style>
+    :root { color-scheme: only light; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: #2f1f2a; }
+    body { display: grid; place-items: center; padding: 18px; }
+    svg {
+      display: block;
+      width: min(100%, 1600px);
+      height: auto;
+      border: 1px solid #d6aa61;
+      box-shadow: 0 24px 80px #160f15;
+      image-rendering: pixelated;
+    }
+  </style>
+</head>
+<body>
+  <!--
+    Deterministic accepted production geometry. Coordinates are logical world pixels.
+    Exact production boundaries: x=992 (31%), x=2208 (69%),
+    y=620 (31%), y=740 (37%) in a 3200 x 2000 world.
+  -->
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3200 2000" role="img"
+       aria-labelledby="castle-title castle-desc" data-world-width="3200" data-world-height="2000">
+    <title id="castle-title">Принятый производственный план замка пяти тайн</title>
+    <desc id="castle-desc">Шесть смежных комнат, пять прямых дверей в парадный холл, закрытые южные ворота, крупная мебель, персонажи и широкие маршруты.</desc>
+
+    <defs>
+      <pattern id="floor-grid" width="64" height="64" patternUnits="userSpaceOnUse">
+        <path d="M64 0H0V64" fill="none" stroke="#4a2d36" stroke-opacity=".08" stroke-width="3"/>
+      </pattern>
+      <pattern id="wall-hatch" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="24" height="24" fill="#6f3f38"/>
+        <rect width="8" height="24" fill="#9a5c52"/>
+      </pattern>
+      <linearGradient id="gate-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#6f3f38"/>
+        <stop offset="1" stop-color="#2f1f2a"/>
+      </linearGradient>
+      <filter id="shadow" x="-20%" y="-20%" width="140%" height="160%">
+        <feDropShadow dx="0" dy="12" stdDeviation="8" flood-color="#2f1f2a" flood-opacity=".35"/>
+      </filter>
+      <style>
+        .room-label { fill:#4a2d36; font:700 38px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:2px; }
+        .room-coord { fill:#6f3f38; font:500 24px/1 ui-monospace,SFMono-Regular,Menlo,monospace; }
+        .object { fill:#9a5c52; stroke:#4a2d36; stroke-width:12; }
+        .object-light { fill:#f6ddb9; stroke:#6f3f38; stroke-width:10; }
+        .object-gold { fill:#d6aa61; stroke:#6f3f38; stroke-width:10; }
+        .object-label { fill:#fff3df; font:700 24px/1 ui-monospace,SFMono-Regular,Menlo,monospace; text-anchor:middle; }
+        .small-label { fill:#4a2d36; font:700 20px/1 ui-monospace,SFMono-Regular,Menlo,monospace; text-anchor:middle; }
+        .wall { fill:url(#wall-hatch); stroke:#4a2d36; stroke-width:6; }
+        .door-threshold { fill:#f6ddb9; stroke:#d6aa61; stroke-width:8; }
+        .door-leaf { fill:none; stroke:#6f3f38; stroke-width:18; stroke-linecap:round; }
+        .door-label { fill:#2f1f2a; font:900 22px/1 ui-monospace,SFMono-Regular,Menlo,monospace; text-anchor:middle; }
+        .corridor { fill:none; stroke:#fff3df; stroke-width:180; stroke-linecap:round; stroke-linejoin:round; opacity:.46; }
+        .corridor-side-door { stroke-width:96; }
+        .corridor-line { fill:none; stroke:#d6aa61; stroke-width:10; stroke-dasharray:28 22; stroke-linecap:round; opacity:.82; }
+        .anchor-ring { fill:#fff3df; stroke:#a45b73; stroke-width:12; }
+        .anchor-dot { fill:#df8fad; stroke:#4a2d36; stroke-width:7; }
+        .anchor-label { fill:#4a2d36; font:900 24px/1 ui-monospace,SFMono-Regular,Menlo,monospace; text-anchor:middle; }
+        .wall-fixture { fill:#d6aa61; stroke:#6f3f38; stroke-width:8; }
+      </style>
+    </defs>
+
+    <!-- Exact approved room rectangles. -->
+    <g id="rooms">
+      <rect id="library" x="0" y="0" width="992" height="740" fill="#f4d9b8" data-bounds="0,0,992,740"/>
+      <rect id="winter-garden" x="0" y="740" width="992" height="1260" fill="#d9d5ae" data-bounds="0,740,992,1260"/>
+      <rect id="throne-room" x="992" y="0" width="1216" height="620" fill="#f2d1c0" data-bounds="992,0,1216,620"/>
+      <rect id="grand-hall" x="992" y="620" width="1216" height="1380" fill="#edc1b0" data-bounds="992,620,1216,1380"/>
+      <rect id="mirror-gallery" x="2208" y="0" width="992" height="740" fill="#e8c4cb" data-bounds="2208,0,992,740"/>
+      <rect id="fireplace-room" x="2208" y="740" width="992" height="1260" fill="#e9c2ad" data-bounds="2208,740,992,1260"/>
+      <rect width="3200" height="2000" fill="url(#floor-grid)"/>
+    </g>
+
+    <!-- Rugs and non-colliding floor features. -->
+    <g id="floor-features">
+      <rect x="1215" y="710" width="770" height="1110" rx="330" fill="#df8fad" stroke="#a45b73" stroke-width="20" opacity=".62"/>
+      <rect x="245" y="230" width="590" height="440" rx="90" fill="#df8fad" opacity=".28" stroke="#a45b73" stroke-width="14"/>
+      <rect x="2295" y="190" width="710" height="480" rx="90" fill="#fff3df" opacity=".3" stroke="#a45b73" stroke-width="14"/>
+      <rect x="2280" y="1120" width="810" height="710" rx="110" fill="#a45b73" opacity=".18" stroke="#9a5c52" stroke-width="14"/>
+    </g>
+
+    <!-- 180 px main audit lanes; all four side-door approaches retain a 96 px clear lane. -->
+    <g id="navigation-corridors" aria-label="Основные коридоры 180 пикселей; подходы к четырём боковым дверям 96 пикселей">
+      <path class="corridor" d="M1600 1910V1635Q1600 1530 1260 1480V820Q1260 730 1600 620"/>
+      <path class="corridor-line" d="M1600 1910V1635Q1600 1530 1260 1480V820Q1260 730 1600 620"/>
+      <path class="corridor" d="M1600 1635Q1600 1530 1940 1480V820Q1940 730 1600 620"/>
+      <path class="corridor-line" d="M1600 1635Q1600 1530 1940 1480V820Q1940 730 1600 620"/>
+      <path class="corridor corridor-side-door" d="M992 669H1260M1940 669H2208"/>
+      <path class="corridor-line" d="M992 669H1260M1940 669H2208"/>
+      <path class="corridor corridor-side-door" d="M992 1116H1260M1940 1116H2208"/>
+      <path class="corridor-line" d="M992 1116H1260M1940 1116H2208"/>
+      <path class="corridor corridor-side-door" d="M992 669H845Q760 669 750 540"/>
+      <path class="corridor-line" d="M992 669H845Q760 669 750 540"/>
+      <path class="corridor corridor-side-door" d="M2208 669H2290Q2350 669 2350 540"/>
+      <path class="corridor-line" d="M2208 669H2290Q2350 669 2350 540"/>
+      <path class="corridor corridor-side-door" d="M992 1116H930V1260Q930 1390 750 1510"/>
+      <path class="corridor-line" d="M992 1116H930V1260Q930 1390 750 1510"/>
+      <path class="corridor corridor-side-door" d="M2208 1116H2280V1300Q2280 1410 2460 1510"/>
+      <path class="corridor-line" d="M2208 1116H2280V1300Q2280 1410 2460 1510"/>
+      <path class="corridor" d="M1600 620V430"/>
+      <path class="corridor-line" d="M1600 620V430"/>
+    </g>
+
+    <!-- LIBRARY: tall shelves, ladder, desk, globe, armchair, rug. -->
+    <g id="library-furniture" data-room="library">
+      <rect class="object" x="120" y="86" width="700" height="115" rx="12"/>
+      <g stroke="#d6aa61" stroke-width="7"><path d="M210 92v102M310 92v102M410 92v102M510 92v102M610 92v102M710 92v102"/></g>
+      <text class="object-label" x="470" y="157">ВЫСОКИЕ КНИЖНЫЕ ШКАФЫ</text>
+      <rect class="object" x="78" y="260" width="112" height="360" rx="12"/>
+      <path d="M215 230L150 570" stroke="#d6aa61" stroke-width="18"/>
+      <path d="M194 284h48M180 354h48M166 424h48M152 494h48" stroke="#6f3f38" stroke-width="10"/>
+      <text class="small-label" x="248" y="245">лестница</text>
+      <rect class="object" x="300" y="360" width="310" height="185" rx="18"/>
+      <text class="object-label" x="455" y="462">ПИСЬМЕННЫЙ СТОЛ</text>
+      <circle class="object-gold" cx="750" cy="350" r="82"/>
+      <path d="M705 350h90M750 305v90" stroke="#6f3f38" stroke-width="8"/>
+      <text class="small-label" x="750" y="465">глобус</text>
+      <rect class="object-light" x="318" y="555" width="205" height="120" rx="52"/>
+      <text class="small-label" x="420" y="625">кресло</text>
+    </g>
+
+    <!-- WINTER GARDEN: fountain, plants, flower stands, benches, windows, dog details. -->
+    <g id="garden-furniture" data-room="winter-garden">
+      <circle class="object-light" cx="450" cy="1420" r="185"/>
+      <circle cx="450" cy="1420" r="125" fill="#9ed1cf" stroke="#6f3f38" stroke-width="12"/>
+      <circle class="object-gold" cx="450" cy="1420" r="42"/>
+      <text class="small-label" x="450" y="1640">ФОНТАН</text>
+      <g fill="#7ea370" stroke="#4a2d36" stroke-width="9">
+        <circle cx="170" cy="1150" r="86"/><circle cx="790" cy="1115" r="82"/>
+        <circle cx="190" cy="1880" r="88"/><circle cx="850" cy="1870" r="72"/>
+      </g>
+      <g class="object-gold">
+        <rect x="235" y="1110" width="92" height="145" rx="16"/>
+        <rect x="665" y="1690" width="92" height="145" rx="16"/>
+      </g>
+      <rect class="object" x="105" y="1690" width="335" height="145" rx="30"/>
+      <text class="object-label" x="272" y="1778">СКАМЬЯ</text>
+      <rect class="object" x="535" y="1815" width="250" height="105" rx="28"/>
+      <text class="small-label" x="660" y="1880">скамья</text>
+      <g class="wall-fixture"><rect x="62" y="1050" width="32" height="260"/><rect x="62" y="1510" width="32" height="250"/></g>
+      <g fill="#df8fad" stroke="#4a2d36" stroke-width="8">
+        <ellipse cx="850" cy="1700" rx="66" ry="45"/><circle cx="930" cy="1740" r="28"/>
+      </g>
+      <text class="small-label" x="855" y="1795">детали Джесси</text>
+    </g>
+
+    <!-- THRONE ROOM: paired royal chairs for Zhenya and Ksyusha, columns, stained glass, tapestries, benches, candelabra. -->
+    <g id="throne-furniture" data-room="throne-room">
+      <g id="royal-chair-zhenya" data-seat-for="zhenya">
+        <path class="object" d="M1385 115Q1475 45 1565 115V300H1385Z"/>
+        <rect class="object-gold" x="1365" y="282" width="220" height="55" rx="18"/>
+        <text class="small-label" x="1475" y="205">кресло Жени</text>
+      </g>
+      <g id="royal-chair-ksyusha" data-seat-for="ksyusha">
+        <path class="object" d="M1635 115Q1725 45 1815 115V300H1635Z"/>
+        <rect class="object-gold" x="1615" y="282" width="220" height="55" rx="18"/>
+        <text class="small-label" x="1725" y="205">кресло Ксюши</text>
+      </g>
+      <g>
+        <rect class="object-light" x="1080" y="150" width="112" height="330" rx="48"/>
+        <rect class="object-light" x="1280" y="125" width="105" height="290" rx="44"/>
+        <rect class="object-light" x="1815" y="125" width="105" height="290" rx="44"/>
+        <rect class="object-light" x="2008" y="150" width="112" height="330" rx="48"/>
+      </g>
+      <rect class="object" x="1110" y="495" width="310" height="82" rx="26"/>
+      <rect class="object" x="1780" y="495" width="310" height="82" rx="26"/>
+      <text class="small-label" x="1265" y="546">банкетка</text><text class="small-label" x="1935" y="546">банкетка</text>
+      <g class="wall-fixture"><rect x="1030" y="62" width="165" height="48"/><rect x="2005" y="62" width="165" height="48"/></g>
+      <g fill="#a45b73" stroke="#6f3f38" stroke-width="8"><rect x="1225" y="48" width="150" height="155"/><rect x="1825" y="48" width="150" height="155"/></g>
+      <g class="object-gold"><circle cx="1430" cy="390" r="34"/><circle cx="1770" cy="390" r="34"/></g>
+    </g>
+
+    <!-- MIRROR GALLERY: mirrors, vanity, sofa, screens, vases, paintings, lights. -->
+    <g id="mirror-furniture" data-room="mirror-gallery">
+      <g fill="#cfe0dc" stroke="#d6aa61" stroke-width="14">
+        <rect x="2430" y="70" width="220" height="245" rx="100"/>
+        <rect x="2720" y="70" width="220" height="245" rx="100"/>
+        <rect x="3070" y="180" width="72" height="250" rx="34"/>
+      </g>
+      <rect class="object" x="2470" y="360" width="330" height="165" rx="22"/>
+      <circle class="object-gold" cx="2635" cy="355" r="74"/>
+      <text class="object-label" x="2635" y="460">ТУАЛЕТНЫЙ СТОЛИК</text>
+      <rect class="object" x="2820" y="380" width="300" height="130" rx="52"/>
+      <text class="object-label" x="2970" y="457">ДИВАН</text>
+      <path d="M2290 160v330M2380 160v330M2290 160q45 45 90 0M2290 270q45 45 90 0M2290 380q45 45 90 0" fill="none" stroke="#9a5c52" stroke-width="20"/>
+      <text class="small-label" x="2335" y="535">ширма</text>
+      <g class="object-gold"><path d="M2860 420h80l-18 105h-44Z"/><path d="M3000 465h75l-15 95h-45Z"/></g>
+      <g fill="#a45b73" stroke="#6f3f38" stroke-width="8"><rect x="2960" y="95" width="90" height="120"/><rect x="2290" y="65" width="90" height="120"/></g>
+      <g class="wall-fixture"><circle cx="2410" cy="70" r="28"/><circle cx="3060" cy="70" r="28"/></g>
+    </g>
+
+    <!-- FIREPLACE ROOM: fireplace, armchairs, low table, clock, logs, cat cushions, cabinet. -->
+    <g id="fireplace-furniture" data-room="fireplace-room">
+      <path class="object" d="M2630 1040H3030V1280H2915V1160Q2830 1090 2745 1160V1280H2630Z"/>
+      <rect class="object-gold" x="2595" y="1020" width="470" height="65" rx="16"/>
+      <path d="M2765 1270q65-130 130 0" fill="#d6aa61" stroke="#a45b73" stroke-width="22"/>
+      <text class="object-label" x="2830" y="1135">КАМИН</text>
+      <rect class="object-light" x="2605" y="1430" width="220" height="220" rx="70" transform="rotate(8 2715 1540)"/>
+      <rect class="object-light" x="2940" y="1430" width="200" height="220" rx="70" transform="rotate(-8 3040 1540)"/>
+      <text class="small-label" x="2720" y="1550">кресло</text><text class="small-label" x="3040" y="1550">кресло</text>
+      <rect class="object" x="2750" y="1690" width="260" height="135" rx="55"/>
+      <text class="object-label" x="2880" y="1772">СТОЛИК</text>
+      <circle class="object-gold" cx="3100" cy="1140" r="58"/><path d="M3100 1140v-35M3100 1140l28 18" stroke="#4a2d36" stroke-width="10"/>
+      <rect class="object" x="2380" y="1080" width="160" height="145" rx="22"/>
+      <path d="M2405 1195l110-90M2405 1135l95 65" stroke="#d6aa61" stroke-width="14"/>
+      <text class="small-label" x="2460" y="1260">дровница</text>
+      <g fill="#df8fad" stroke="#4a2d36" stroke-width="8"><ellipse cx="2510" cy="1810" rx="90" ry="58"/><ellipse cx="2660" cy="1880" rx="82" ry="52"/></g>
+      <rect class="object" x="3060" y="1690" width="92" height="235" rx="12"/>
+      <text class="small-label" x="3050" y="1960">книжная тумба</text>
+    </g>
+
+    <!-- GRAND HALL: central gift table and restrained wall furniture. -->
+    <g id="hall-furniture" data-room="grand-hall">
+      <circle class="object" cx="1600" cy="1170" r="220" filter="url(#shadow)"/>
+      <circle cx="1600" cy="1170" r="180" fill="#6f3f38" stroke="#d6aa61" stroke-width="14"/>
+      <text class="object-label" x="1600" y="1178">СТОЛ ПЯТИ ПОДАРКОВ</text>
+      <g id="five-gifts" fill="#2f1f2a" stroke="#d6aa61" stroke-width="8">
+        <rect x="1490" y="1030" width="72" height="66"/><rect x="1565" y="1002" width="72" height="66"/>
+        <rect x="1640" y="1030" width="72" height="66"/><rect x="1525" y="1260" width="72" height="66"/>
+        <rect x="1610" y="1260" width="72" height="66"/>
+      </g>
+      <g class="object"><rect x="1045" y="1010" width="118" height="210" rx="20"/><rect x="2037" y="1010" width="118" height="210" rx="20"/><rect x="1045" y="1580" width="118" height="215" rx="20"/><rect x="2037" y="1580" width="118" height="215" rx="20"/></g>
+      <g class="object-gold"><circle cx="1104" cy="960" r="42"/><circle cx="2096" cy="960" r="42"/><circle cx="1104" cy="1530" r="42"/><circle cx="2096" cy="1530" r="42"/></g>
+      <g fill="#7ea370" stroke="#4a2d36" stroke-width="8"><circle cx="1104" cy="1060" r="38"/><circle cx="2096" cy="1060" r="38"/></g>
+      <g class="object-gold"><circle cx="1125" cy="720" r="62"/><circle cx="2075" cy="720" r="62"/></g>
+      <text class="small-label" x="1125" y="805">статуя</text><text class="small-label" x="2075" y="805">статуя</text>
+      <g fill="none" stroke="#d6aa61" stroke-width="16"><circle cx="1600" cy="835" r="72"/><circle cx="1600" cy="1640" r="72"/></g>
+    </g>
+
+    <!-- Continuous outer and shared interior walls. Door gaps are explicit. -->
+    <g id="walls">
+      <rect class="wall" x="0" y="0" width="3200" height="56"/>
+      <rect class="wall" x="0" y="1944" width="3200" height="56"/>
+      <rect class="wall" x="0" y="0" width="56" height="2000"/>
+      <rect class="wall" x="3144" y="0" width="56" height="2000"/>
+
+      <rect class="wall" x="970" y="56" width="44" height="564"/>
+      <rect class="wall" x="970" y="718" width="44" height="350"/>
+      <rect class="wall" x="970" y="1164" width="44" height="780"/>
+      <rect class="wall" x="2186" y="56" width="44" height="564"/>
+      <rect class="wall" x="2186" y="718" width="44" height="350"/>
+      <rect class="wall" x="2186" y="1164" width="44" height="780"/>
+
+      <rect class="wall" x="1014" y="598" width="476" height="44"/>
+      <rect class="wall" x="1710" y="598" width="476" height="44"/>
+      <rect class="wall" x="56" y="718" width="914" height="44"/>
+      <rect class="wall" x="2230" y="718" width="914" height="44"/>
+    </g>
+
+    <!-- Five open, direct hall doors. -->
+    <g id="hall-doors">
+      <g id="door-library" data-connects="library,grand-hall">
+        <rect class="door-threshold" x="970" y="620" width="44" height="98"/>
+        <path class="door-leaf" d="M992 620L850 669M992 718L850 669"/>
+        <text class="door-label" x="935" y="678">D1</text>
+      </g>
+      <g id="door-winter-garden" data-connects="winter-garden,grand-hall">
+        <rect class="door-threshold" x="970" y="1068" width="44" height="96"/>
+        <path class="door-leaf" d="M992 1068L850 1116M992 1164L850 1116"/>
+        <text class="door-label" x="935" y="1125">D2</text>
+      </g>
+      <g id="door-throne" data-connects="throne-room,grand-hall">
+        <rect class="door-threshold" x="1490" y="598" width="220" height="44"/>
+        <path class="door-leaf" d="M1490 620L1600 500M1710 620L1600 500"/>
+        <text class="door-label" x="1600" y="612">D3</text>
+      </g>
+      <g id="door-mirror-gallery" data-connects="mirror-gallery,grand-hall">
+        <rect class="door-threshold" x="2186" y="620" width="44" height="98"/>
+        <path class="door-leaf" d="M2208 620L2350 669M2208 718L2350 669"/>
+        <text class="door-label" x="2265" y="678">D4</text>
+      </g>
+      <g id="door-fireplace" data-connects="fireplace-room,grand-hall">
+        <rect class="door-threshold" x="2186" y="1068" width="44" height="96"/>
+        <path class="door-leaf" d="M2208 1068L2350 1116M2208 1164L2350 1116"/>
+        <text class="door-label" x="2265" y="1125">D5</text>
+      </g>
+    </g>
+
+    <!-- Closed south gate remains part of the continuous outer wall. -->
+    <g id="closed-south-gate" data-state="closed" data-connects="grand-hall,outside">
+      <path d="M1450 2000V1890Q1600 1780 1750 1890V2000Z" fill="url(#gate-fill)" stroke="#d6aa61" stroke-width="18"/>
+      <g stroke="#d6aa61" stroke-width="16"><path d="M1495 1875v125M1548 1838v162M1600 1818v182M1652 1838v162M1705 1875v125"/></g>
+      <rect x="1458" y="1915" width="284" height="36" fill="#4a2d36" stroke="#d6aa61" stroke-width="8"/>
+      <circle cx="1600" cy="1933" r="18" fill="#d6aa61"/>
+      <text class="object-label" x="1600" y="1875">ВОРОТА ЗАКРЫТЫ</text>
+    </g>
+
+    <!-- Fixed hero/NPC anchors. -->
+    <g id="character-anchors">
+      <g id="anchor-panda" transform="translate(750 540)" data-room="library"><circle class="anchor-ring" r="62"/><circle class="anchor-dot" r="25"/><text class="anchor-label" y="96">ПАНДА</text></g>
+      <g id="anchor-jessie" transform="translate(750 1510)" data-room="winter-garden"><circle class="anchor-ring" r="62"/><circle class="anchor-dot" r="25"/><text class="anchor-label" y="96">ДЖЕССИ</text></g>
+      <g id="anchor-zhenya" transform="translate(1600 430)" data-room="throne-room"><circle class="anchor-ring" r="62"/><circle class="anchor-dot" r="25"/><text class="anchor-label" y="96">ЖЕНЯ</text></g>
+      <g id="anchor-lena" transform="translate(2350 540)" data-room="mirror-gallery"><circle class="anchor-ring" r="62"/><circle class="anchor-dot" r="25"/><text class="anchor-label" y="96">ЛЕНА</text></g>
+      <g id="anchor-fry" transform="translate(2460 1510)" data-room="fireplace-room"><circle class="anchor-ring" r="62"/><circle class="anchor-dot" r="25"/><text class="anchor-label" y="96">ФРАЙ</text></g>
+      <g id="hero-start" transform="translate(1600 1710)" data-room="grand-hall"><circle r="76" fill="#fff3df" stroke="#d6aa61" stroke-width="14"/><circle r="34" fill="#df8fad" stroke="#4a2d36" stroke-width="8"/><path d="M0-24L24 25H-24Z" fill="#fff3df"/><text class="anchor-label" y="118">СТАРТ КСЮШИ</text></g>
+    </g>
+
+    <!-- Labels are last so room identity remains legible. -->
+    <g id="room-labels">
+      <text class="room-label" x="105" y="245">БИБЛИОТЕКА ПАНДЫ</text><text class="room-coord" x="105" y="285">x 0–31% · y 0–37%</text>
+      <text class="room-label" x="105" y="825">ЗИМНИЙ САД ДЖЕССИ</text><text class="room-coord" x="105" y="865">x 0–31% · y 37–100%</text>
+      <text class="room-label" x="1025" y="105">ТРОННЫЙ ЗАЛ ЖЕНИ</text><text class="room-coord" x="1025" y="145">x 31–69% · y 0–31%</text>
+      <text class="room-label" x="1050" y="690">ПАРАДНЫЙ ХОЛЛ</text><text class="room-coord" x="1050" y="730">x 31–69% · y 31–100%</text>
+      <text class="room-label" x="2480" y="620">ЗЕРКАЛЬНАЯ ГАЛЕРЕЯ ЛЕНЫ</text><text class="room-coord" x="2480" y="660">x 69–100% · y 0–37%</text>
+      <text class="room-label" x="2245" y="815">КАМИННАЯ ФРАЯ</text><text class="room-coord" x="2245" y="855">x 69–100% · y 37–100%</text>
+    </g>
+  </svg>
+</body>
+</html>

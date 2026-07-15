@@ -1,0 +1,330 @@
+{
+  "schemaVersion": 1,
+  "gridContract": {
+    "sourceRect": "x = column * frame.width; y = row * frame.height; width = frame.width; height = frame.height",
+    "indexOrder": "row-major"
+  },
+  "world": {
+    "width": 3200,
+    "height": 2000,
+    "sourceToWorldArtScale": 2,
+    "geometry": {
+      "verticalWallX": [992, 2208],
+      "throneHallBoundaryY": 620,
+      "sideRoomSplitY": 740,
+      "rooms": {
+        "library": { "x": 0, "y": 0, "width": 992, "height": 740 },
+        "winter-garden": { "x": 0, "y": 740, "width": 992, "height": 1260 },
+        "throne-room": { "x": 992, "y": 0, "width": 1216, "height": 620 },
+        "grand-hall": { "x": 992, "y": 620, "width": 1216, "height": 1380 },
+        "mirror-gallery": { "x": 2208, "y": 0, "width": 992, "height": 740 },
+        "fireplace-room": { "x": 2208, "y": 740, "width": 992, "height": 1260 }
+      },
+      "doors": [
+        {
+          "id": "door-library",
+          "connectedRooms": ["library", "grand-hall"],
+          "orientation": "vertical",
+          "wallCoordinate": 992,
+          "from": 620,
+          "to": 718
+        },
+        {
+          "id": "door-winter-garden",
+          "connectedRooms": ["winter-garden", "grand-hall"],
+          "orientation": "vertical",
+          "wallCoordinate": 992,
+          "from": 1068,
+          "to": 1164
+        },
+        {
+          "id": "door-throne",
+          "connectedRooms": ["throne-room", "grand-hall"],
+          "orientation": "horizontal",
+          "wallCoordinate": 620,
+          "from": 1490,
+          "to": 1710
+        },
+        {
+          "id": "door-mirror-gallery",
+          "connectedRooms": ["mirror-gallery", "grand-hall"],
+          "orientation": "vertical",
+          "wallCoordinate": 2208,
+          "from": 620,
+          "to": 718
+        },
+        {
+          "id": "door-fireplace",
+          "connectedRooms": ["fireplace-room", "grand-hall"],
+          "orientation": "vertical",
+          "wallCoordinate": 2208,
+          "from": 1068,
+          "to": 1164
+        }
+      ]
+    }
+  },
+  "worldObjectContract": {
+    "visualModes": ["baked", "prop", "foreground"],
+    "requiredFields": [
+      "visualMode",
+      "assetFrameId",
+      "worldPosition",
+      "anchor",
+      "drawSize",
+      "footprint",
+      "depthPolicy"
+    ],
+    "renderRules": {
+      "baked": "never-draw",
+      "prop": "before-actors",
+      "foreground": "after-actors"
+    }
+  },
+  "assets": [
+    {
+      "id": "castle-base",
+      "kind": "image",
+      "src": "/assets/world/castle-base.png",
+      "width": 3200,
+      "height": 2000,
+      "columns": 1,
+      "rows": 1,
+      "frame": { "width": 3200, "height": 2000 },
+      "rowSemantics": ["complete-castle-floor"],
+      "columnSemantics": ["base"],
+      "frameIds": [["complete-castle-floor"]],
+      "anchor": { "x": 0, "y": 0, "semantic": "top-left" },
+      "drawSize": { "width": 3200, "height": 2000 },
+      "alpha": false,
+      "critical": true
+    },
+    {
+      "id": "castle-props",
+      "kind": "sheet",
+      "src": "/assets/world/castle-props.png",
+      "width": 1024,
+      "height": 1024,
+      "columns": 4,
+      "rows": 4,
+      "frame": { "width": 256, "height": 256 },
+      "rowSemantics": [
+        "hall-throne-library-garden",
+        "mirror-fireplace-columns-seating",
+        "cabinet-plants-fountain-candles",
+        "foreground-walls-and-doors"
+      ],
+      "columnSemantics": ["slot-0", "slot-1", "slot-2", "slot-3"],
+      "frameIds": [
+        ["hall-table", "throne-pair", "library-cluster", "winter-garden-cluster"],
+        ["mirror-gallery-cluster", "fireplace-seating", "column-pair", "gallery-sofa"],
+        ["display-cabinet", "plant-cluster", "fountain", "candle-cluster"],
+        ["foreground-wall-cap-west", "interior-double-door", "foreground-wall-cap-east", "closed-south-gate"]
+      ],
+      "dynamicPropFrameIds": ["hall-table"],
+      "foregroundOnlyFrameIds": [
+        "foreground-wall-cap-west",
+        "foreground-wall-cap-east",
+        "closed-south-gate"
+      ],
+      "bakedReferenceFrameIds": [
+        "throne-pair",
+        "library-cluster",
+        "winter-garden-cluster",
+        "mirror-gallery-cluster",
+        "fireplace-seating",
+        "column-pair",
+        "gallery-sofa",
+        "display-cabinet",
+        "plant-cluster",
+        "fountain",
+        "candle-cluster",
+        "interior-double-door"
+      ],
+      "anchor": { "x": 0.5, "y": 1, "semantic": "bottom-center" },
+      "drawSize": { "width": 256, "height": 256 },
+      "alpha": true,
+      "critical": true
+    },
+    {
+      "id": "ksyusha",
+      "kind": "sheet",
+      "src": "/assets/characters/ksyusha.png",
+      "width": 576,
+      "height": 512,
+      "columns": 6,
+      "rows": 4,
+      "frame": { "width": 96, "height": 128 },
+      "rowSemantics": ["down", "left", "right", "up"],
+      "columnSemantics": ["walk-0", "walk-1", "walk-2", "walk-3", "idle-0", "idle-1"],
+      "frameIds": [
+        ["down-walk-0", "down-walk-1", "down-walk-2", "down-walk-3", "down-idle-0", "down-idle-1"],
+        ["left-walk-0", "left-walk-1", "left-walk-2", "left-walk-3", "left-idle-0", "left-idle-1"],
+        ["right-walk-0", "right-walk-1", "right-walk-2", "right-walk-3", "right-idle-0", "right-idle-1"],
+        ["up-walk-0", "up-walk-1", "up-walk-2", "up-walk-3", "up-idle-0", "up-idle-1"]
+      ],
+      "anchor": { "x": 0.5, "y": 0.96875, "semantic": "between-feet" },
+      "drawSize": { "width": 78, "height": 104 },
+      "alpha": true,
+      "critical": true
+    },
+    {
+      "id": "lena",
+      "kind": "sheet",
+      "src": "/assets/characters/lena.png",
+      "width": 384,
+      "height": 256,
+      "columns": 4,
+      "rows": 2,
+      "frame": { "width": 96, "height": 128 },
+      "rowSemantics": ["idle", "talking-reaction"],
+      "columnSemantics": ["frame-0", "frame-1", "frame-2", "frame-3"],
+      "frameIds": [
+        ["idle-0", "idle-1", "idle-2", "idle-3"],
+        ["talk-0", "talk-1", "talk-2", "talk-3"]
+      ],
+      "anchor": { "x": 0.5, "y": 0.96875, "semantic": "between-feet" },
+      "drawSize": { "width": 66, "height": 88 },
+      "alpha": true,
+      "critical": true
+    },
+    {
+      "id": "fry",
+      "kind": "sheet",
+      "src": "/assets/characters/fry.png",
+      "width": 384,
+      "height": 192,
+      "columns": 4,
+      "rows": 2,
+      "frame": { "width": 96, "height": 96 },
+      "rowSemantics": ["idle-tail-cycle", "talking-reaction"],
+      "columnSemantics": ["frame-0", "frame-1", "frame-2", "frame-3"],
+      "frameIds": [
+        ["idle-0", "idle-1", "idle-2", "idle-3"],
+        ["talk-0", "talk-1", "talk-2", "talk-3"]
+      ],
+      "anchor": { "x": 0.5, "y": 0.9583333333, "semantic": "between-feet" },
+      "drawSize": { "width": 76, "height": 76 },
+      "alpha": true,
+      "critical": true
+    },
+    {
+      "id": "jessie",
+      "kind": "sheet",
+      "src": "/assets/characters/jessie.png",
+      "width": 384,
+      "height": 192,
+      "columns": 4,
+      "rows": 2,
+      "frame": { "width": 96, "height": 96 },
+      "rowSemantics": ["idle-ear-tail-cycle", "excited-talking-reaction"],
+      "columnSemantics": ["frame-0", "frame-1", "frame-2", "frame-3"],
+      "frameIds": [
+        ["idle-0", "idle-1", "idle-2", "idle-3"],
+        ["talk-0", "talk-1", "talk-2", "talk-3"]
+      ],
+      "anchor": { "x": 0.5, "y": 0.9583333333, "semantic": "between-feet" },
+      "drawSize": { "width": 76, "height": 76 },
+      "alpha": true,
+      "critical": true
+    },
+    {
+      "id": "zhenya",
+      "kind": "sheet",
+      "src": "/assets/characters/zhenya.png",
+      "width": 384,
+      "height": 384,
+      "columns": 4,
+      "rows": 3,
+      "frame": { "width": 96, "height": 128 },
+      "rowSemantics": ["idle", "talking-reaction", "north-walk"],
+      "columnSemantics": ["frame-0", "frame-1", "frame-2", "frame-3"],
+      "frameIds": [
+        ["idle-0", "idle-1", "idle-2", "idle-3"],
+        ["talk-0", "talk-1", "talk-2", "talk-3"],
+        ["north-walk-0", "north-walk-1", "north-walk-2", "north-walk-3"]
+      ],
+      "anchor": { "x": 0.5, "y": 0.96875, "semantic": "between-feet" },
+      "drawSize": { "width": 66, "height": 88 },
+      "alpha": true,
+      "critical": true
+    },
+    {
+      "id": "panda",
+      "kind": "sheet",
+      "src": "/assets/characters/panda.png",
+      "width": 448,
+      "height": 256,
+      "columns": 4,
+      "rows": 2,
+      "frame": { "width": 112, "height": 128 },
+      "rowSemantics": ["idle", "talking-reaction"],
+      "columnSemantics": ["frame-0", "frame-1", "frame-2", "frame-3"],
+      "frameIds": [
+        ["idle-0", "idle-1", "idle-2", "idle-3"],
+        ["talk-0", "talk-1", "talk-2", "talk-3"]
+      ],
+      "anchor": { "x": 0.5, "y": 0.96875, "semantic": "between-feet" },
+      "drawSize": { "width": 77, "height": 88 },
+      "alpha": true,
+      "critical": true
+    },
+    {
+      "id": "gifts",
+      "kind": "sheet",
+      "src": "/assets/quest/gifts.png",
+      "width": 384,
+      "height": 640,
+      "columns": 3,
+      "rows": 5,
+      "frame": { "width": 128, "height": 128 },
+      "rowSemantics": ["fry", "panda", "lena", "jessie", "zhenya"],
+      "columnSemantics": ["enchanted", "colored", "open"],
+      "frameIds": [
+        ["fry-enchanted", "fry-colored", "fry-open"],
+        ["panda-enchanted", "panda-colored", "panda-open"],
+        ["lena-enchanted", "lena-colored", "lena-open"],
+        ["jessie-enchanted", "jessie-colored", "jessie-open"],
+        ["zhenya-enchanted", "zhenya-colored", "zhenya-open"]
+      ],
+      "anchor": { "x": 0.5, "y": 0.953125, "semantic": "bottom-center" },
+      "drawSize": { "width": 96, "height": 96 },
+      "alpha": true,
+      "critical": true
+    },
+    {
+      "id": "star",
+      "kind": "sheet",
+      "src": "/assets/quest/star.png",
+      "width": 128,
+      "height": 128,
+      "columns": 1,
+      "rows": 1,
+      "frame": { "width": 128, "height": 128 },
+      "rowSemantics": ["magic-effect"],
+      "columnSemantics": ["golden-eight-point-star"],
+      "frameIds": [["golden-star"]],
+      "anchor": { "x": 0.5, "y": 0.5, "semantic": "center" },
+      "drawSize": { "width": 64, "height": 64 },
+      "alpha": true,
+      "critical": true
+    },
+    {
+      "id": "title-castle",
+      "kind": "image",
+      "src": "/assets/title/title-castle.png",
+      "width": 2048,
+      "height": 1280,
+      "columns": 1,
+      "rows": 1,
+      "frame": { "width": 2048, "height": 1280 },
+      "rowSemantics": ["warm-dusk-castle-exterior"],
+      "columnSemantics": ["title-background"],
+      "frameIds": [["title-background"]],
+      "anchor": { "x": 0.5, "y": 0.5, "semantic": "center" },
+      "drawSize": { "width": 2048, "height": 1280 },
+      "alpha": false,
+      "critical": true
+    }
+  ]
+}
