@@ -1,0 +1,98 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-width: 100%;
+  height: 100%;
+  min-height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  color: var(--ink);
+  background: var(--plum);
+  font-family: var(--ui-serif);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+button {
+  font: inherit;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--ivory);
+  outline-offset: 3px;
+}
+
+.pixel-art {
+  image-rendering: pixelated;
+}
+
+.storybook-button {
+  min-height: 48px;
+  padding: 10px clamp(22px, 2.2vw, 38px);
+  color: var(--ivory);
+  border: 3px solid var(--gold);
+  border-radius: 4px;
+  background: var(--wood-deep);
+  box-shadow:
+    inset 0 0 0 3px var(--wood-mid),
+    0 5px 0 var(--ink),
+    0 9px 18px var(--shadow-soft);
+  font-size: clamp(16px, 1.35vw, 21px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.025em;
+  text-shadow: 0 2px var(--ink);
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease,
+    transform 90ms ease,
+    box-shadow 90ms ease;
+}
+
+.storybook-button:hover {
+  color: var(--hover-glow);
+  background: #7e4841;
+}
+
+.storybook-button:active {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 0 0 3px var(--wood-mid),
+    0 2px 0 var(--ink),
+    0 5px 12px var(--shadow-soft);
+}
+
+.storybook-button:disabled {
+  color: rgba(255, 243, 223, 0.58);
+  filter: saturate(0.45);
+  cursor: not-allowed;
+  transform: none;
+}
+
+.storybook-button--rose {
+  background: var(--rose-deep);
+  box-shadow:
+    inset 0 0 0 3px var(--rose),
+    0 5px 0 var(--ink),
+    0 9px 18px var(--shadow-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

@@ -1,0 +1,17 @@
+:root {
+  --ink: #2f1f2a;
+  --wood-deep: #6f3f38;
+  --wood-mid: #9a5c52;
+  --cream: #f6ddb9;
+  --rose: #df8fad;
+  --rose-deep: #a45b73;
+  --gold: #d6aa61;
+  --ivory: #fff3df;
+  --plum: #4a2d36;
+  --hover-glow: #f3ce78;
+  --panel-border: 8px;
+  --dialogue-height: 38vh;
+  --ui-serif: Georgia, 'Times New Roman', serif;
+  --shadow-deep: rgba(47, 31, 42, 0.72);
+  --shadow-soft: rgba(74, 45, 54, 0.38);
+}
