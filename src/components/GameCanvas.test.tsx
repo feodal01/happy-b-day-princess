@@ -81,7 +81,11 @@ const callbacks = {
 const propsFor = (state: QuestState): GameSurfaceProps => ({ state, assets, ...callbacks })
 
 const recordingCanvasContext = () => {
+  const operations: { kind: 'drawImage' | 'fillRect'; args: unknown[] }[] = []
   const drawImage = vi.fn()
+  drawImage.mockImplementation((...args) => operations.push({ kind: 'drawImage', args }))
+  const fillRect = vi.fn()
+  fillRect.mockImplementation((...args) => operations.push({ kind: 'fillRect', args }))
   const context = {
     canvas: { width: 2560, height: 1440 },
     imageSmoothingEnabled: true,
@@ -101,14 +105,18 @@ const recordingCanvasContext = () => {
     drawImage,
     save: vi.fn(),
     restore: vi.fn(),
-    fillRect: vi.fn(),
+    fillRect,
     strokeRect: vi.fn(),
     beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    closePath: vi.fn(),
+    clip: vi.fn(),
     arc: vi.fn(),
     fill: vi.fn(),
     fillText: vi.fn(),
   } as unknown as CanvasRenderingContext2D
-  return { context, drawImage }
+  return { context, drawImage, operations }
 }
 
 interface RafHarness {
@@ -596,26 +604,105 @@ describe('GameCanvas quest synchronization', () => {
 })
 
 describe('renderGameFrame', () => {
-  it('opens the south gate for Ksyusha to pass and renders it closed again before speech', () => {
+  it('preserves the exact single-composite closed south gate', () => {
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+    const { context, drawImage } = recordingCanvasContext()
+
+    renderGameFrame(context, assets, runtime.snapshot(), stateFor({ phase: 'explore' }), {
+      hoveredCharacterId: null,
+      devicePixelRatio: 1,
+    })
+
+    const gateCalls = drawImage.mock.calls.filter(
+      ([image, sourceX, sourceY]) => image === assets.images['castle-props'] && sourceX >= 768 && sourceY >= 768,
+    )
+    expect(gateCalls).toEqual([
+      [assets.images['castle-props'], 768, 768, 256, 256, 1472, 1744, 256, 256],
+    ])
+    expect(context.fillRect).not.toHaveBeenCalledWith(1536, 1748, 128, 224)
+
+    runtime.startIntroEntry(false)
+    runtime.update(1800)
+    const afterEntry = recordingCanvasContext()
+    renderGameFrame(
+      afterEntry.context,
+      assets,
+      runtime.snapshot(),
+      stateFor({ phase: 'intro', introStep: 'speech' }),
+      { hoveredCharacterId: null, devicePixelRatio: 1 },
+    )
+    expect(
+      afterEntry.drawImage.mock.calls.filter(
+        ([image, sourceX, sourceY]) =>
+          image === assets.images['castle-props'] && sourceX >= 768 && sourceY >= 768,
+      ),
+    ).toEqual(gateCalls)
+    expect(afterEntry.context.fillRect).not.toHaveBeenCalledWith(1536, 1748, 128, 224)
+  })
+
+  it('keeps both decor slices fixed while only the clipped center gate rises', () => {
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+    runtime.startIntroEntry(false)
+    runtime.update(180)
+    const partial = recordingCanvasContext()
+
+    renderGameFrame(partial.context, assets, runtime.snapshot(), stateFor({ phase: 'intro', introStep: 'entry' }), {
+      hoveredCharacterId: null,
+      devicePixelRatio: 1,
+    })
+
+    const partialGateCalls = partial.drawImage.mock.calls.filter(
+      ([image, sourceX, sourceY]) => image === assets.images['castle-props'] && sourceX >= 768 && sourceY >= 768,
+    )
+    expect(partialGateCalls).toEqual([
+      [assets.images['castle-props'], 768, 768, 72, 256, 1472, 1744, 72, 256],
+      [assets.images['castle-props'], 952, 768, 72, 256, 1656, 1744, 72, 256],
+      [assets.images['castle-props'], 840, 804, 112, 200, 1544, 1620, 112, 200],
+    ])
+    expect(partial.context.clip).toHaveBeenCalledOnce()
+    expect(partial.context.fillRect).toHaveBeenCalledWith(1536, 1748, 128, 224)
+
+    runtime.update(180)
+    const fullyOpen = recordingCanvasContext()
+    renderGameFrame(fullyOpen.context, assets, runtime.snapshot(), stateFor({ phase: 'intro', introStep: 'entry' }), {
+      hoveredCharacterId: null,
+      devicePixelRatio: 1,
+    })
+
+    const fullyOpenGateCalls = fullyOpen.drawImage.mock.calls.filter(
+      ([image, sourceX, sourceY]) => image === assets.images['castle-props'] && sourceX >= 768 && sourceY >= 768,
+    )
+    expect(fullyOpenGateCalls).toEqual([
+      [assets.images['castle-props'], 768, 768, 72, 256, 1472, 1744, 72, 256],
+      [assets.images['castle-props'], 952, 768, 72, 256, 1656, 1744, 72, 256],
+      [assets.images['castle-props'], 840, 804, 112, 200, 1544, 1460, 112, 200],
+    ])
+    expect(fullyOpen.context.clip).toHaveBeenCalledOnce()
+  })
+
+  it('fully covers the baked central door with a dark arch behind Ksyusha while open', () => {
     const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
     runtime.startIntroEntry(false)
     runtime.update(360)
-    const openContext = recordingCanvasContext()
+    const { context, operations } = recordingCanvasContext()
 
-    renderGameFrame(openContext.context, assets, runtime.snapshot(), stateFor({ phase: 'intro', introStep: 'entry' }), {
+    renderGameFrame(context, assets, runtime.snapshot(), stateFor({ phase: 'intro', introStep: 'entry' }), {
       hoveredCharacterId: null,
       devicePixelRatio: 1,
     })
 
-    expect(openContext.drawImage.mock.calls.filter(([image]) => image === assets.images['castle-props'])).toHaveLength(3)
-
-    runtime.update(1440)
-    const closedContext = recordingCanvasContext()
-    renderGameFrame(closedContext.context, assets, runtime.snapshot(), stateFor({ phase: 'intro', introStep: 'speech' }), {
-      hoveredCharacterId: null,
-      devicePixelRatio: 1,
-    })
-    expect(closedContext.drawImage.mock.calls.filter(([image]) => image === assets.images['castle-props'])).toHaveLength(4)
+    expect(context.moveTo).toHaveBeenCalledWith(1600, 1666)
+    expect(context.lineTo).toHaveBeenCalledWith(1664, 1748)
+    expect(context.lineTo).toHaveBeenCalledWith(1536, 1748)
+    expect(context.fillRect).toHaveBeenCalledWith(1536, 1748, 128, 224)
+    const baseIndex = operations.findIndex(({ kind, args }) => kind === 'drawImage' && args[0] === assets.images['castle-base'])
+    const portalIndex = operations.findIndex(
+      ({ kind, args }) => kind === 'fillRect' && JSON.stringify(args) === JSON.stringify([1536, 1748, 128, 224]),
+    )
+    const heroIndex = operations.findIndex(({ kind, args }) => kind === 'drawImage' && args[0] === assets.images.ksyusha)
+    expect(baseIndex).toBe(0)
+    expect(portalIndex).toBeGreaterThan(baseIndex)
+    expect(portalIndex).toBeLessThan(heroIndex)
   })
 
   it('applies the runtime camera zoom to the world transform', () => {

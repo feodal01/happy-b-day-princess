@@ -199,6 +199,10 @@ const startStory = async (page: Page): Promise<void> => {
       )
     })
     .toBe(true)
+  const entryViewport = page.viewportSize()!
+  await page.screenshot({
+    path: resolve(process.cwd(), `docs/qa/entry-${entryViewport.width}x${entryViewport.height}.png`),
+  })
 
   const intro = page.getByRole('dialog')
   await expect(intro).toContainText(INTRO, { timeout: 12_000 })

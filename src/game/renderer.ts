@@ -1,10 +1,10 @@
 import { CHARACTER_IDS, QUEST_CONTENT } from '../content/questContent'
 import type { CharacterId, QuestState } from '../quest/types'
 import { frameSourceRect, type AssetId, type LoadedGameAssets } from './assets'
-import type { Anchor, Size, Vec2 } from './geometry'
+import type { Anchor, Rect, Size, Vec2 } from './geometry'
 import { buildRenderCommands, sampleHeroFrame, sampleNpcFrame } from './renderModel'
 import type { GameRuntimeSnapshot } from './runtime'
-import { WORLD } from './world'
+import { WORLD, type WorldObject } from './world'
 
 export type GiftRenderState = 'enchanted' | 'revealing' | 'open'
 
@@ -40,6 +40,119 @@ export const CASTLE_LIGHT_TARGETS: readonly CastleLightTarget[] = Object.freeze(
   { kind: 'candle', x: 1390, y: 340, width: 80, height: 92 },
   { kind: 'candle', x: 1730, y: 340, width: 80, height: 92 },
 ])
+
+export const SOUTH_GATE_RENDER_GEOMETRY = Object.freeze({
+  frameSource: { x: 768, y: 768, width: 256, height: 256 },
+  leftStatic: {
+    source: { x: 0, y: 0, width: 72, height: 256 },
+    destination: { x: 1472, y: 1744, width: 72, height: 256 },
+  },
+  rightStatic: {
+    source: { x: 184, y: 0, width: 72, height: 256 },
+    destination: { x: 1656, y: 1744, width: 72, height: 256 },
+  },
+  movingCenter: {
+    source: { x: 72, y: 36, width: 112, height: 200 },
+    destination: { x: 1544, y: 1780, width: 112, height: 200 },
+    liftDistance: 320,
+  },
+  portal: {
+    peak: { x: 1600, y: 1666 },
+    left: 1536,
+    right: 1664,
+    shoulderY: 1748,
+    bottom: 1972,
+  },
+})
+
+const traceSouthPortal = (context: CanvasRenderingContext2D): void => {
+  const { portal } = SOUTH_GATE_RENDER_GEOMETRY
+  context.beginPath()
+  context.moveTo(portal.peak.x, portal.peak.y)
+  context.lineTo(portal.right, portal.shoulderY)
+  context.lineTo(portal.right, portal.bottom)
+  context.lineTo(portal.left, portal.bottom)
+  context.lineTo(portal.left, portal.shoulderY)
+  context.closePath()
+}
+
+const drawSouthPortalMask = (context: CanvasRenderingContext2D): void => {
+  const { portal } = SOUTH_GATE_RENDER_GEOMETRY
+  context.save()
+  context.fillStyle = '#1b121d'
+  context.beginPath()
+  context.moveTo(portal.peak.x, portal.peak.y)
+  context.lineTo(portal.right, portal.shoulderY)
+  context.lineTo(portal.left, portal.shoulderY)
+  context.closePath()
+  context.fill()
+  context.fillRect(portal.left, portal.shoulderY, portal.right - portal.left, portal.bottom - portal.shoulderY)
+  context.globalAlpha = 0.5
+  context.fillStyle = '#382331'
+  context.beginPath()
+  context.moveTo(portal.peak.x, portal.peak.y + 18)
+  context.lineTo(portal.right - 8, portal.shoulderY + 8)
+  context.lineTo(portal.left + 8, portal.shoulderY + 8)
+  context.closePath()
+  context.fill()
+  context.fillRect(
+    portal.left + 8,
+    portal.shoulderY + 8,
+    portal.right - portal.left - 16,
+    portal.bottom - portal.shoulderY - 16,
+  )
+  context.globalAlpha = 0.62
+  context.fillStyle = '#6f3f38'
+  context.fillRect(portal.left, portal.bottom - 8, portal.right - portal.left, 8)
+  context.restore()
+}
+
+const drawSouthGate = (
+  context: CanvasRenderingContext2D,
+  assets: LoadedGameAssets,
+  object: WorldObject,
+  gateOpenness: number,
+): void => {
+  if (gateOpenness <= 0) {
+    drawSprite(context, assets, {
+      assetId: 'castle-props',
+      frameId: object.assetFrameId,
+      position: object.worldPosition,
+      drawSize: object.drawSize,
+      anchor: object.anchor,
+    })
+    return
+  }
+
+  const image = assets.images['castle-props']
+  const frame = frameSourceRect(assets.definitions['castle-props'], object.assetFrameId)
+  const { leftStatic, rightStatic, movingCenter } = SOUTH_GATE_RENDER_GEOMETRY
+  const drawSlice = (
+    source: Rect,
+    destination: Rect,
+    offsetY = 0,
+  ): void => {
+    context.drawImage(
+      image,
+      frame.x + source.x,
+      frame.y + source.y,
+      source.width,
+      source.height,
+      destination.x,
+      destination.y + offsetY,
+      destination.width,
+      destination.height,
+    )
+  }
+
+  drawSlice(leftStatic.source, leftStatic.destination)
+  drawSlice(rightStatic.source, rightStatic.destination)
+  context.save()
+  traceSouthPortal(context)
+  context.clip()
+  drawSlice(movingCenter.source, movingCenter.destination, -movingCenter.liftDistance * gateOpenness)
+  context.restore()
+}
 
 const giftState = (state: QuestState, characterId: CharacterId): GiftRenderState => {
   if (state.revealedCharacterIds.includes(characterId)) return 'open'
@@ -281,19 +394,20 @@ export const renderGameFrame = (
     if (command.id === 'castle-base') {
       const base = assets.definitions['castle-base']
       context.drawImage(assets.images['castle-base'], 0, 0, base.drawSize.width, base.drawSize.height)
+      if ((runtime.introEntry?.gateOpenness ?? 0) > 0) drawSouthPortalMask(context)
       continue
     }
     const object = objectsById.get(command.id)
     if (object !== undefined) {
       const gateOpenness = object.id === 'closed-south-gate' ? (runtime.introEntry?.gateOpenness ?? 0) : 0
-      if (object.id === 'closed-south-gate' && gateOpenness >= 0.999) continue
+      if (object.id === 'closed-south-gate') {
+        drawSouthGate(context, assets, object, gateOpenness)
+        continue
+      }
       drawSprite(context, assets, {
         assetId: 'castle-props',
         frameId: object.assetFrameId,
-        position: {
-          x: object.worldPosition.x,
-          y: object.worldPosition.y - (object.id === 'closed-south-gate' ? gateOpenness * object.drawSize.height : 0),
-        },
+        position: object.worldPosition,
         drawSize: object.drawSize,
         anchor: object.anchor,
       })
