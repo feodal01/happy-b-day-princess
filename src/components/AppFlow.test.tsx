@@ -2,11 +2,14 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../App'
+import type { AudioEngine } from '../audio/audioEngine'
 import { QUEST_CONTENT } from '../content/questContent'
 import { GameAssetError, type LoadedGameAssets } from '../game/assets'
 import type { CharacterId } from '../quest/types'
 import { DialoguePanel, TYPEWRITER_STEP_MS } from './DialoguePanel'
+import { FinaleModal } from './FinaleModal'
 import type { GameSurfaceProps } from './GameCanvas'
+import { SoundToggle } from './SoundToggle'
 
 const TITLE = 'Ксюша и Замок пяти тайн'
 const INTRO =
@@ -133,6 +136,103 @@ describe('DialoguePanel typewriter', () => {
     act(() => vi.advanceTimersByTime(TYPEWRITER_STEP_MS))
     expect(text).toHaveTextContent('A😀Б')
   })
+
+  it('announces the complete line once without putting the 24ms visual stream in aria-live', () => {
+    vi.useFakeTimers()
+    render(<DialoguePanel mode="completed" speakerName="Панда" text="A😀Б" />)
+
+    const visualText = document.querySelector('.dialogue-panel__text')
+    const announcement = document.querySelector('.dialogue-panel__announcement')
+    expect(visualText).not.toHaveAttribute('aria-live')
+    expect(announcement).toHaveAttribute('aria-live', 'polite')
+    expect(announcement).toHaveTextContent('A😀Б')
+
+    act(() => vi.advanceTimersByTime(TYPEWRITER_STEP_MS * 3))
+    expect(announcement).toHaveTextContent('A😀Б')
+  })
+
+  it('renders locked rose and small-star ornaments as hidden noninteractive decoration', () => {
+    render(<DialoguePanel mode="completed" speakerName="Лена" text="Тайна раскрыта" />)
+    const ornaments = document.querySelector('[data-dialogue-ornaments]')
+    expect(ornaments).toHaveAttribute('aria-hidden', 'true')
+    expect(ornaments).toHaveClass('dialogue-panel__ornaments')
+    expect(ornaments?.querySelectorAll('button, a, input, [tabindex]')).toHaveLength(0)
+    expect(ornaments?.querySelectorAll('.dialogue-panel__rose')).toHaveLength(2)
+    expect(ornaments?.querySelectorAll('.dialogue-panel__small-star')).toHaveLength(2)
+  })
+
+  it('signals the success boundary exactly once even after repeated clicks and timers', () => {
+    vi.useFakeTimers()
+    const onTextComplete = vi.fn()
+    render(<DialoguePanel mode="success" speakerName="Фрай" text="Готово" onTextComplete={onTextComplete} />)
+    const panel = screen.getByRole('dialog')
+
+    fireEvent.click(panel)
+    fireEvent.click(panel)
+    act(() => vi.advanceTimersByTime(TYPEWRITER_STEP_MS * 20))
+    fireEvent.click(panel)
+    act(() => vi.advanceTimersByTime(TYPEWRITER_STEP_MS * 20))
+
+    expect(onTextComplete).toHaveBeenCalledOnce()
+  })
+
+  it('moves focus into an ordinary dialogue and restores the prior control on close', () => {
+    const view = render(<button type="button">Поговорить</button>)
+    const trigger = screen.getByRole('button', { name: 'Поговорить' })
+    trigger.focus()
+
+    view.rerender(
+      <>
+        <button type="button">Поговорить</button>
+        <DialoguePanel mode="completed" speakerName="Панда" text="Тайна раскрыта" />
+      </>,
+    )
+    expect(screen.getByRole('dialog')).toHaveFocus()
+
+    view.rerender(<button type="button">Поговорить</button>)
+    expect(screen.getByRole('button', { name: 'Поговорить' })).toHaveFocus()
+  })
+})
+
+describe('overlay accessibility', () => {
+  it('keeps a stable sound-control name and expresses state only with aria-pressed', () => {
+    const view = render(<SoundToggle enabled onToggle={() => undefined} />)
+    const toggle = screen.getByRole('button', { name: 'Звук' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+
+    view.rerender(<SoundToggle enabled={false} onToggle={() => undefined} />)
+    expect(screen.getByRole('button', { name: 'Звук' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('focuses and traps the finale actions, suppresses background tabs, and restores focus', () => {
+    const onStay = vi.fn()
+    const onRestart = vi.fn()
+    const view = render(<button type="button">Фон</button>)
+    const background = screen.getByRole('button', { name: 'Фон' })
+    background.focus()
+    expect(background).toHaveFocus()
+
+    view.rerender(
+      <>
+        <button type="button">Фон</button>
+        <FinaleModal onStay={onStay} onRestart={onRestart} />
+      </>,
+    )
+    const stay = screen.getByRole('button', { name: 'Остаться в замке' })
+    const restart = screen.getByRole('button', { name: 'Начать сказку заново' })
+    expect(stay).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Фон' })).toHaveAttribute('tabindex', '-1')
+
+    restart.focus()
+    fireEvent.keyDown(document, { key: 'Tab' })
+    expect(stay).toHaveFocus()
+    stay.focus()
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
+    expect(restart).toHaveFocus()
+
+    view.rerender(<button type="button">Фон</button>)
+    expect(screen.getByRole('button', { name: 'Фон' })).toHaveFocus()
+  })
 })
 
 describe('App loading and title flow', () => {
@@ -163,6 +263,10 @@ describe('App loading and title flow', () => {
     act(() => resolveRetry?.(fakeAssets))
     expect(await screen.findByRole('heading', { name: TITLE })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Войти в сказку' })).toBeVisible()
+    expect([...document.querySelectorAll('.title-screen h1 span')].map(({ textContent }) => textContent)).toEqual([
+      'Ксюша и',
+      'Замок пяти тайн',
+    ])
     expect(screen.queryByTestId('game-surface')).not.toBeInTheDocument()
   })
 
@@ -196,6 +300,62 @@ describe('App loading and title flow', () => {
   })
 })
 
+describe('App audio wiring', () => {
+  it('starts only from the trusted title click and toggles mute without changing quest progress', async () => {
+    const audio: AudioEngine = {
+      start: vi.fn(async () => undefined),
+      setMuted: vi.fn(),
+      playStep: vi.fn(),
+      playDoor: vi.fn(),
+      playUi: vi.fn(),
+      playText: vi.fn(),
+      playStar: vi.fn(),
+      playGift: vi.fn(),
+      playFinale: vi.fn(),
+      dispose: vi.fn(),
+    }
+    const user = userEvent.setup()
+    const view = render(<App GameSurface={TestGameSurface} loadAssets={immediatelyLoaded} audioEngine={audio} />)
+    expect(audio.start).not.toHaveBeenCalled()
+
+    await user.click(await screen.findByRole('button', { name: 'Войти в сказку' }))
+    expect(audio.start).toHaveBeenCalledOnce()
+    expect(screen.getByText('Раскрыто тайн: 0 из 5')).toBeVisible()
+    expect(document.querySelector('.progress-plaque')).toHaveAttribute('aria-atomic', 'true')
+
+    const sound = screen.getByRole('button', { name: 'Звук' })
+    await user.click(sound)
+    expect(audio.setMuted).toHaveBeenLastCalledWith(true)
+    expect(sound).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByText('Раскрыто тайн: 0 из 5')).toBeVisible()
+
+    await user.click(sound)
+    expect(audio.setMuted).toHaveBeenLastCalledWith(false)
+    expect(sound).toHaveAttribute('aria-pressed', 'true')
+    view.unmount()
+    expect(audio.dispose).toHaveBeenCalledOnce()
+  })
+
+  it('enters the story even when an injected audio start rejects', async () => {
+    const audio: AudioEngine = {
+      start: vi.fn(async () => Promise.reject(new Error('blocked'))),
+      setMuted: vi.fn(),
+      playStep: vi.fn(),
+      playDoor: vi.fn(),
+      playUi: vi.fn(),
+      playText: vi.fn(),
+      playStar: vi.fn(),
+      playGift: vi.fn(),
+      playFinale: vi.fn(),
+      dispose: vi.fn(),
+    }
+    const user = userEvent.setup()
+    render(<App GameSurface={TestGameSurface} loadAssets={immediatelyLoaded} audioEngine={audio} />)
+    await user.click(await screen.findByRole('button', { name: 'Войти в сказку' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent(INTRO)
+  })
+})
+
 describe('App quest flow', () => {
   it('leaves a riddle through Escape or the approved button without changing progress', async () => {
     const user = userEvent.setup()
@@ -212,6 +372,45 @@ describe('App quest flow', () => {
     await user.click(screen.getByRole('button', { name: 'Мне нужно подумать' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByText('Раскрыто тайн: 0 из 5')).toBeVisible()
+  })
+
+  it('forbids Escape in intro, success, reveal, and finale but closes a completed dialogue', async () => {
+    const user = userEvent.setup()
+    render(<App GameSurface={TestGameSurface} loadAssets={immediatelyLoaded} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Войти в сказку' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.getByRole('dialog')).toHaveTextContent(INTRO)
+    fireEvent.click(screen.getByRole('dialog'))
+    await user.click(screen.getByRole('button', { name: 'Продолжить' }))
+    await user.click(screen.getByRole('button', { name: 'Завершить вступление' }))
+
+    await user.click(screen.getByRole('button', { name: 'Поговорить с Фраем' }))
+    fireEvent.click(screen.getByRole('dialog'))
+    await user.click(screen.getByRole('button', { name: 'Я отгадала!' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.getByRole('dialog')).toHaveTextContent(QUEST_CONTENT.fry.successText)
+    fireEvent.click(screen.getByRole('dialog'))
+    const revealFinish = await screen.findByRole('button', { name: 'Завершить раскрытие' })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(revealFinish).toBeVisible()
+    await user.click(revealFinish)
+
+    await user.click(screen.getByRole('button', { name: 'Поговорить с Фраем' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    for (const [label, id] of [
+      ['Поговорить с Женей', 'zhenya'],
+      ['Поговорить с Джесси', 'jessie'],
+      ['Поговорить с Леной', 'lena'],
+      ['Поговорить с Пандой', 'panda'],
+    ] as const) {
+      await completeReveal(user, label, id)
+    }
+    const finale = screen.getByRole('dialog', { name: 'Ксюша, с днём рождения, моя принцесса!' })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(finale).toBeVisible()
   })
 
   it('shows the exact success line before the graphical surface observes reveal', async () => {
@@ -262,6 +461,7 @@ describe('App quest flow', () => {
       'Пусть впереди будет ещё тысяча приключений, уютных вечеров, смелых мечтаний и поводов улыбаться.',
     )
     expect(finale).toHaveTextContent('Я люблю тебя. Твой Женя ❤️')
+    expect(document.querySelector('.game-world-layer')).toHaveAttribute('inert')
 
     await user.click(screen.getByRole('button', { name: 'Остаться в замке' }))
     expect(screen.getByText('Раскрыто тайн: 5 из 5')).toBeVisible()
@@ -306,6 +506,7 @@ describe('App quest flow', () => {
     expect(
       screen.getByText('За воротами подождёт обычный мир — сегодня все дороги ведут к тайнам замка'),
     ).toBeVisible()
+    expect(document.querySelector('.game-notice')).toHaveAttribute('aria-atomic', 'true')
     await user.click(screen.getByRole('button', { name: 'Проверить закрытый путь' }))
     expect(screen.getByTestId('path-blocked-mark')).toBeVisible()
   })

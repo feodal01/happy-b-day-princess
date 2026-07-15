@@ -23,7 +23,10 @@ export interface GameSurfaceProps {
   onRevealFinished: (characterId: CharacterId) => void
   onGateClicked: () => void
   onPathBlocked: () => void
+  onAudioCue?: (cue: GameAudioCue) => void
 }
+
+export type GameAudioCue = 'step' | 'door' | 'star' | 'gift' | 'finale'
 
 export interface GameCanvasProps extends GameSurfaceProps {
   runtimeFactory?: () => GameRuntime
@@ -96,6 +99,7 @@ export const GameCanvas = ({
   onRevealFinished,
   onGateClicked,
   onPathBlocked,
+  onAudioCue,
   runtimeFactory = DEFAULT_RUNTIME_FACTORY,
   reducedMotion,
 }: GameCanvasProps) => {
@@ -110,6 +114,9 @@ export const GameCanvas = ({
   const hoveredCharacterRef = useRef<CharacterId | null>(null)
   const latestSnapshotRef = useRef(runtime.snapshot())
   const transitionTokenRef = useRef<string | null>(null)
+  const lastHeroCellRef = useRef<string | null>(null)
+  const revealStarCueRef = useRef<string | null>(null)
+  const revealGiftCueRef = useRef<string | null>(null)
   const motionIsReduced = reducedMotion ?? prefersReducedMotion()
   stateRef.current = state
 
@@ -145,6 +152,7 @@ export const GameCanvas = ({
           onPathBlocked()
           break
         case 'ROOM_CHANGED':
+          onAudioCue?.('door')
           if (statusRef.current !== null) {
             const nextStatus = `Текущая комната: ${ROOM_LABELS[event.roomId]}`
             if (statusRef.current.textContent !== nextStatus) statusRef.current.textContent = nextStatus
@@ -152,7 +160,7 @@ export const GameCanvas = ({
           break
       }
     },
-    [onCharacterReached, onGateClicked, onIntroFinished, onPathBlocked, onRevealFinished],
+    [onAudioCue, onCharacterReached, onGateClicked, onIntroFinished, onPathBlocked, onRevealFinished],
   )
 
   const handleRequestResult = useCallback(
@@ -171,20 +179,28 @@ export const GameCanvas = ({
       x: Math.floor(snapshot.hero.position.x / WORLD.cellSize),
       y: Math.floor(snapshot.hero.position.y / WORLD.cellSize),
     }
+    const wrapperBounds = wrapperRef.current?.getBoundingClientRect()
+    const scaleX =
+      wrapperBounds !== undefined && wrapperBounds.width > 0 && snapshot.viewport.x > 0
+        ? wrapperBounds.width / snapshot.viewport.x
+        : 1
+    const scaleY =
+      wrapperBounds !== undefined && wrapperBounds.height > 0 && snapshot.viewport.y > 0
+        ? wrapperBounds.height / snapshot.viewport.y
+        : 1
     canvas.dataset.heroCell = `${heroCell.x},${heroCell.y}`
-    canvas.dataset.camera = `${snapshot.camera.x.toFixed(2)},${snapshot.camera.y.toFixed(2)}`
+    canvas.dataset.camera = `${snapshot.camera.x.toFixed(2)},${snapshot.camera.y.toFixed(2)},${scaleX.toFixed(2)}`
     canvas.dataset.runtimeMode = snapshot.mode
     canvas.dataset.hoveredCharacter = hoveredCharacterRef.current ?? ''
     canvas.dataset.giftStates = serializeGiftStates(currentState)
     canvas.dataset.revealLabel = currentRevealLabel(currentState)
+    canvas.dataset.revealStage = snapshot.reveal?.sample.stage ?? ''
+    canvas.dataset.revealProgress = snapshot.reveal?.progress.toFixed(2) ?? ''
     if (statusRef.current !== null) {
       const nextStatus = `Текущая комната: ${ROOM_LABELS[snapshot.roomId]}`
       if (statusRef.current.textContent !== nextStatus) statusRef.current.textContent = nextStatus
     }
 
-    const wrapperBounds = wrapperRef.current?.getBoundingClientRect()
-    const scaleX = wrapperBounds !== undefined && snapshot.viewport.x > 0 ? wrapperBounds.width / snapshot.viewport.x : 1
-    const scaleY = wrapperBounds !== undefined && snapshot.viewport.y > 0 ? wrapperBounds.height / snapshot.viewport.y : 1
     for (const id of CHARACTER_IDS) {
       const hotspot = hotspotRefs.current[id]
       if (hotspot === undefined) continue
@@ -198,6 +214,24 @@ export const GameCanvas = ({
   const handleFrame = useCallback(
     (snapshot: GameRuntimeSnapshot): void => {
       latestSnapshotRef.current = snapshot
+      const heroCellKey = `${Math.floor(snapshot.hero.position.x / WORLD.cellSize)},${Math.floor(snapshot.hero.position.y / WORLD.cellSize)}`
+      if (lastHeroCellRef.current !== null && lastHeroCellRef.current !== heroCellKey && snapshot.hero.moving) {
+        onAudioCue?.('step')
+      }
+      lastHeroCellRef.current = heroCellKey
+      const reveal = snapshot.reveal
+      if (reveal !== null && !reveal.finished) {
+        const revealToken = `${reveal.characterId}:${reveal.isFinalReveal ? 'final' : 'ordinary'}`
+        if (revealStarCueRef.current !== revealToken) {
+          revealStarCueRef.current = revealToken
+          onAudioCue?.('star')
+          if (reveal.isFinalReveal) onAudioCue?.('finale')
+        }
+        if (reveal.progress >= 0.48 && revealGiftCueRef.current !== revealToken) {
+          revealGiftCueRef.current = revealToken
+          onAudioCue?.('gift')
+        }
+      }
       updateDiagnostics(snapshot)
       const context = canvasRef.current?.getContext('2d')
       if (context === null || context === undefined) return
@@ -205,7 +239,7 @@ export const GameCanvas = ({
         hoveredCharacterId: hoveredCharacterRef.current,
       })
     },
-    [assets, updateDiagnostics],
+    [assets, onAudioCue, updateDiagnostics],
   )
 
   useGameLoop(runtime, handleFrame, handleRuntimeEvent)
@@ -323,11 +357,13 @@ export const GameCanvas = ({
         onPointerMove={handlePointerMove}
         onPointerLeave={() => setHoveredCharacter(null)}
         data-hero-cell={`${Math.floor(initialSnapshot.hero.position.x / WORLD.cellSize)},${Math.floor(initialSnapshot.hero.position.y / WORLD.cellSize)}`}
-        data-camera={`${initialSnapshot.camera.x.toFixed(2)},${initialSnapshot.camera.y.toFixed(2)}`}
+        data-camera={`${initialSnapshot.camera.x.toFixed(2)},${initialSnapshot.camera.y.toFixed(2)},1.00`}
         data-runtime-mode={initialSnapshot.mode}
         data-hovered-character=""
         data-gift-states={serializeGiftStates(state)}
         data-reveal-label={currentRevealLabel(state)}
+        data-reveal-stage={initialSnapshot.reveal?.sample.stage ?? ''}
+        data-reveal-progress={initialSnapshot.reveal?.progress.toFixed(2) ?? ''}
       />
       {movementEnabled
         ? CHARACTER_IDS.map((id) => {
@@ -366,7 +402,7 @@ export const GameCanvas = ({
             )
           })
         : null}
-      <div ref={statusRef} role="status" aria-live="polite" style={VISUALLY_HIDDEN}>
+      <div ref={statusRef} role="status" aria-live="polite" aria-atomic="true" style={VISUALLY_HIDDEN}>
         Текущая комната: {ROOM_LABELS[initialSnapshot.roomId]}
       </div>
     </div>

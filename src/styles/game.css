@@ -15,6 +15,11 @@
   box-shadow: inset 0 0 0 3px var(--gold);
 }
 
+.game-world-layer {
+  position: absolute;
+  inset: 0;
+}
+
 .game-canvas {
   position: absolute !important;
   inset: 0;
@@ -24,6 +29,10 @@
   width: 100%;
   height: 100%;
   image-rendering: pixelated;
+}
+
+.game-canvas__hotspot {
+  pointer-events: none;
 }
 
 .game-canvas__hotspot:hover,
@@ -120,6 +129,10 @@
     0 0 16px rgba(243, 206, 120, 0.42);
 }
 
+.title-screen h1 span {
+  display: block;
+}
+
 .title-screen__button {
   min-width: min(360px, 72vw);
   font-size: clamp(19px, 1.8vw, 25px);
@@ -200,6 +213,7 @@
   line-height: 1.35;
   text-align: center;
   transform: translateX(-50%);
+  pointer-events: none;
 }
 
 .game-notice--path-blocked {
@@ -242,6 +256,61 @@
   border: 5px double var(--gold);
   content: '';
   pointer-events: none;
+}
+
+.dialogue-panel__ornaments {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.dialogue-panel__rose,
+.dialogue-panel__small-star {
+  position: absolute;
+  display: block;
+}
+
+.dialogue-panel__rose {
+  bottom: 7px;
+  width: 42px;
+  height: 42px;
+  border: 3px solid var(--gold);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, var(--gold) 0 8%, transparent 9%),
+    radial-gradient(circle at 50% 23%, var(--rose) 0 20%, transparent 21%),
+    radial-gradient(circle at 77% 50%, var(--rose-deep) 0 20%, transparent 21%),
+    radial-gradient(circle at 50% 77%, var(--rose) 0 20%, transparent 21%),
+    radial-gradient(circle at 23% 50%, var(--rose-deep) 0 20%, transparent 21%);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.dialogue-panel__rose--left {
+  left: 48px;
+}
+
+.dialogue-panel__rose--right {
+  right: 48px;
+}
+
+.dialogue-panel__small-star {
+  top: 13px;
+  width: 22px;
+  height: 22px;
+  background: var(--gold);
+  clip-path: polygon(50% 0, 61% 36%, 100% 50%, 61% 64%, 50% 100%, 39% 64%, 0 50%, 39% 36%);
+  filter: drop-shadow(0 2px 0 var(--ink));
+}
+
+.dialogue-panel__small-star--left {
+  left: 116px;
+}
+
+.dialogue-panel__small-star--right {
+  right: 116px;
 }
 
 .dialogue-panel::before {
@@ -304,6 +373,18 @@
   font-weight: 600;
   line-height: 1.38;
   white-space: pre-line;
+}
+
+.dialogue-panel__announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .dialogue-panel__cursor {

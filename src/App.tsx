@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type ComponentType } from 'react'
+import { createAudioEngine, type AudioEngine } from './audio/audioEngine'
 import { DialoguePanel } from './components/DialoguePanel'
 import { FinaleModal } from './components/FinaleModal'
-import { GameCanvas, type GameSurfaceProps } from './components/GameCanvas'
+import { GameCanvas, type GameAudioCue, type GameSurfaceProps } from './components/GameCanvas'
 import { GameNotice, type GameNoticeKind } from './components/GameNotice'
 import { LoadingScreen } from './components/LoadingScreen'
 import { ProgressPlaque } from './components/ProgressPlaque'
@@ -25,11 +26,12 @@ type AssetLoadState =
 export interface AppProps {
   GameSurface?: ComponentType<GameSurfaceProps>
   loadAssets?: () => Promise<LoadedGameAssets>
+  audioEngine?: AudioEngine
 }
 
 const asError = (error: unknown): Error => (error instanceof Error ? error : new Error('Unknown asset load failure'))
 
-export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADER }: AppProps) => {
+export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADER, audioEngine }: AppProps) => {
   const [questState, dispatch] = useReducer(questReducer, initialQuestState)
   const [assetState, setAssetState] = useState<AssetLoadState>({ status: 'loading' })
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -37,6 +39,28 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
   const [soundEnabled, setSoundEnabled] = useState(true)
   const loadTokenRef = useRef(0)
   const sessionRef = useRef(0)
+  const ownedAudioRef = useRef<AudioEngine | null>(null)
+  if (audioEngine === undefined && ownedAudioRef.current === null) ownedAudioRef.current = createAudioEngine()
+  const audio = audioEngine ?? ownedAudioRef.current!
+
+  useEffect(
+    () => () => {
+      try {
+        audio.dispose()
+      } catch {
+        // Optional audio never owns quest control flow.
+      }
+    },
+    [audio],
+  )
+
+  const callAudio = useCallback((callback: () => void): void => {
+    try {
+      callback()
+    } catch {
+      // Injected or browser audio failures remain non-fatal.
+    }
+  }, [])
 
   useEffect(() => {
     const token = loadTokenRef.current + 1
@@ -96,6 +120,40 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
   const handlePathBlocked = useCallback((): void => {
     if (sessionRef.current === sessionId) setNotice('path-blocked')
   }, [sessionId])
+  const handleAudioCue = useCallback(
+    (cue: GameAudioCue): void => {
+      switch (cue) {
+        case 'step':
+          callAudio(() => audio.playStep())
+          break
+        case 'door':
+          callAudio(() => audio.playDoor())
+          break
+        case 'star':
+          callAudio(() => audio.playStar())
+          break
+        case 'gift':
+          callAudio(() => audio.playGift())
+          break
+        case 'finale':
+          callAudio(() => audio.playFinale())
+          break
+      }
+    },
+    [audio, callAudio],
+  )
+
+  const handleSoundToggle = useCallback((): void => {
+    const nextEnabled = !soundEnabled
+    if (nextEnabled) {
+      callAudio(() => audio.setMuted(false))
+      callAudio(() => audio.playUi())
+    } else {
+      callAudio(() => audio.playUi())
+      callAudio(() => audio.setMuted(true))
+    }
+    setSoundEnabled(nextEnabled)
+  }, [audio, callAudio, soundEnabled])
 
   const restart = (): void => {
     sessionRef.current += 1
@@ -116,7 +174,17 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
     return (
       <TitleScreen
         artSrc={assetState.assets.definitions['title-castle'].src}
-        onStart={() => dispatch({ type: 'START' })}
+        onStart={() => {
+          try {
+            void audio.start().then(
+              () => callAudio(() => audio.playUi()),
+              () => undefined,
+            )
+          } catch {
+            // The story starts even if an injected engine throws synchronously.
+          }
+          dispatch({ type: 'START' })
+        }}
       />
     )
   }
@@ -127,19 +195,22 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
 
   return (
     <main className="game-shell">
-      <GameSurface
-        key={`game-session-${sessionId}`}
-        state={questState}
-        assets={assetState.assets}
-        onIntroFinished={handleIntroFinished}
-        onCharacterReached={handleCharacterReached}
-        onRevealFinished={handleRevealFinished}
-        onGateClicked={handleGateClicked}
-        onPathBlocked={handlePathBlocked}
-      />
-      <ProgressPlaque count={questState.revealedCharacterIds.length} />
-      <SoundToggle enabled={soundEnabled} onToggle={() => setSoundEnabled((enabled) => !enabled)} />
-      {notice === null ? null : <GameNotice kind={notice} />}
+      <div className="game-world-layer" inert={questState.phase === 'finale' ? true : undefined}>
+        <GameSurface
+          key={`game-session-${sessionId}`}
+          state={questState}
+          assets={assetState.assets}
+          onIntroFinished={handleIntroFinished}
+          onCharacterReached={handleCharacterReached}
+          onRevealFinished={handleRevealFinished}
+          onGateClicked={handleGateClicked}
+          onPathBlocked={handlePathBlocked}
+          onAudioCue={handleAudioCue}
+        />
+        <ProgressPlaque count={questState.revealedCharacterIds.length} />
+        <SoundToggle enabled={soundEnabled} onToggle={handleSoundToggle} />
+        {notice === null ? null : <GameNotice kind={notice} />}
+      </div>
 
       {questState.phase === 'intro' && questState.introStep === 'speech' ? (
         <DialoguePanel
@@ -147,7 +218,11 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
           mode="intro"
           speakerName="Женя"
           text={INTRO_TEXT}
-          onContinue={() => dispatch({ type: 'BEGIN_INTRO_EXIT' })}
+          onCharacterTyped={() => callAudio(() => audio.playText())}
+          onContinue={() => {
+            callAudio(() => audio.playUi())
+            dispatch({ type: 'BEGIN_INTRO_EXIT' })
+          }}
         />
       ) : null}
 
@@ -158,7 +233,11 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
             mode="completed"
             speakerName={activeQuest.name}
             text={activeQuest.completedText}
-            onCloseCompleted={() => dispatch({ type: 'CLOSE_DIALOGUE' })}
+            onCharacterTyped={() => callAudio(() => audio.playText())}
+            onCloseCompleted={() => {
+              callAudio(() => audio.playUi())
+              dispatch({ type: 'CLOSE_DIALOGUE' })
+            }}
           />
         ) : (
           <DialoguePanel
@@ -167,8 +246,15 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
             speakerName={activeQuest.name}
             greeting={activeQuest.greeting}
             riddleLines={activeQuest.riddleLines}
-            onConfirm={() => dispatch({ type: 'CONFIRM_RIDDLE' })}
-            onThink={() => dispatch({ type: 'CLOSE_DIALOGUE' })}
+            onCharacterTyped={() => callAudio(() => audio.playText())}
+            onConfirm={() => {
+              callAudio(() => audio.playUi())
+              dispatch({ type: 'CONFIRM_RIDDLE' })
+            }}
+            onThink={() => {
+              callAudio(() => audio.playUi())
+              dispatch({ type: 'CLOSE_DIALOGUE' })
+            }}
           />
         )
       ) : null}
@@ -179,13 +265,25 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
           mode="success"
           speakerName={activeQuest.name}
           text={activeQuest.successText}
+          onCharacterTyped={() => callAudio(() => audio.playText())}
           onTextComplete={() =>
             dispatch({ type: 'BEGIN_REVEAL', characterId: questState.pendingRevealId as CharacterId })
           }
         />
       ) : null}
 
-      {questState.phase === 'finale' ? <FinaleModal onStay={() => dispatch({ type: 'CLOSE_FINALE' })} onRestart={restart} /> : null}
+      {questState.phase === 'finale' ? (
+        <FinaleModal
+          onStay={() => {
+            callAudio(() => audio.playUi())
+            dispatch({ type: 'CLOSE_FINALE' })
+          }}
+          onRestart={() => {
+            callAudio(() => audio.playUi())
+            restart()
+          }}
+        />
+      ) : null}
     </main>
   )
 }

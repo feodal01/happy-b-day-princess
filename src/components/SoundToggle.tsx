@@ -7,7 +7,7 @@ export const SoundToggle = ({ enabled, onToggle }: SoundToggleProps) => (
   <button
     type="button"
     className="sound-toggle"
-    aria-label={enabled ? 'Выключить звук' : 'Включить звук'}
+    aria-label="Звук"
     aria-pressed={enabled}
     onClick={onToggle}
   >

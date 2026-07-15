@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { CharacterId } from '../quest/types'
-import { findInteractionPath, findPath } from './navigation'
+import { findPath } from './navigation'
 import { WORLD } from './world'
 
 interface ManifestRoom {
@@ -30,6 +30,16 @@ interface CastlePropsManifest {
   drawSize: { width: number; height: number }
 }
 
+interface GiftManifest {
+  anchor: { x: number; y: number }
+  drawSize: { width: number; height: number }
+}
+
+interface CharacterSpriteManifest {
+  anchor: { x: number; y: number }
+  drawSize: { width: number; height: number }
+}
+
 interface AssetManifest {
   world: {
     width: number
@@ -46,7 +56,21 @@ const manifest = JSON.parse(
   readFileSync(resolve(process.cwd(), 'public/assets/manifest.json'), 'utf8'),
 ) as AssetManifest
 const castleProps = manifest.assets.find((asset) => asset.id === 'castle-props') as { id: string } & CastlePropsManifest
+const giftManifest = manifest.assets.find((asset) => asset.id === 'gifts') as { id: string } & GiftManifest
 const characterIds = ['fry', 'panda', 'lena', 'jessie', 'zhenya'] as const satisfies readonly CharacterId[]
+const characterSprite = (id: 'ksyusha' | CharacterId): CharacterSpriteManifest => {
+  const asset = manifest.assets.find((candidate) => candidate.id === id)
+  if (asset?.anchor === undefined || asset.drawSize === undefined) throw new Error(`Missing sprite geometry for ${id}`)
+  return { anchor: asset.anchor, drawSize: asset.drawSize }
+}
+const characterSprites: Record<'ksyusha' | CharacterId, CharacterSpriteManifest> = {
+  ksyusha: characterSprite('ksyusha'),
+  fry: characterSprite('fry'),
+  panda: characterSprite('panda'),
+  lena: characterSprite('lena'),
+  jessie: characterSprite('jessie'),
+  zhenya: characterSprite('zhenya'),
+}
 
 const expectedObjectPlacements = [
   { id: 'hall-table', assetFrameId: 'hall-table', roomId: 'grand-hall', footprint: { x: 1380, y: 990, width: 440, height: 440 } },
@@ -105,6 +129,25 @@ const cellCenter = (cell: { x: number; y: number }) => ({
   y: cell.y * WORLD.cellSize + WORLD.cellSize / 2,
 })
 
+const spriteProjection = (
+  position: { x: number; y: number },
+  sprite: CharacterSpriteManifest,
+) => ({
+  x: position.x - sprite.drawSize.width * sprite.anchor.x,
+  y: position.y - sprite.drawSize.height * sprite.anchor.y,
+  width: sprite.drawSize.width,
+  height: sprite.drawSize.height,
+})
+
+const rectanglesOverlap = (
+  left: { x: number; y: number; width: number; height: number },
+  right: { x: number; y: number; width: number; height: number },
+) =>
+  left.x < right.x + right.width &&
+  left.x + left.width > right.x &&
+  left.y < right.y + right.height &&
+  left.y + left.height > right.y
+
 describe('WORLD', () => {
   it('matches the accepted manifest geometry and exact hall portals', () => {
     expect({ width: WORLD.width, height: WORLD.height }).toEqual({
@@ -149,15 +192,80 @@ describe('WORLD', () => {
     expect(new Set(giftAnchors)).toHaveLength(characterIds.length)
   })
 
-  it('places each interaction cell beside its NPC and within the interaction radius', () => {
+  it('keeps every dialogue endpoint reachable, within range, and clear of actors and furniture', () => {
+    expect(Object.fromEntries(characterIds.map((id) => [id, WORLD.npcs[id].interactionCell]))).toEqual({
+      fry: { x: 79, y: 47 },
+      panda: { x: 26, y: 17 },
+      lena: { x: 70, y: 18 },
+      jessie: { x: 26, y: 47 },
+      zhenya: { x: 52, y: 15 },
+    })
+    const heroStartCell = {
+      x: Math.floor(WORLD.heroStart.x / WORLD.cellSize),
+      y: Math.floor(WORLD.heroStart.y / WORLD.cellSize),
+    }
     for (const id of characterIds) {
       const npc = WORLD.npcs[id]
       const interactionPoint = cellCenter(npc.interactionCell)
       expect(WORLD.grid.blocked.has(`${npc.cell.x},${npc.cell.y}`), `${id} occupied cell`).toBe(true)
-      expect(Math.abs(npc.cell.x - npc.interactionCell.x) + Math.abs(npc.cell.y - npc.interactionCell.y), id).toBe(1)
-      expect(Math.hypot(interactionPoint.x - npc.position.x, interactionPoint.y - npc.position.y), id).toBeLessThanOrEqual(
-        WORLD.interactionRadius,
-      )
+      expect(WORLD.grid.blocked.has(`${npc.interactionCell.x},${npc.interactionCell.y}`), `${id} interaction cell`).toBe(false)
+      expect(findPath(WORLD.grid, heroStartCell, npc.interactionCell), `${id} reachable`).not.toBeNull()
+      const feetDistance = Math.hypot(interactionPoint.x - npc.position.x, interactionPoint.y - npc.position.y)
+      expect(feetDistance, `${id} visual distance`).toBeGreaterThanOrEqual(80)
+      expect(feetDistance, `${id} interaction distance`).toBeLessThanOrEqual(WORLD.interactionRadius)
+
+      const heroProjection = spriteProjection(interactionPoint, characterSprites.ksyusha)
+      const npcProjection = spriteProjection(npc.position, characterSprites[id])
+      expect(rectanglesOverlap(heroProjection, npcProjection), `Ksyusha must not overlap ${id}`).toBe(false)
+      for (const object of WORLD.objects.filter(({ roomId }) => roomId === npc.roomId)) {
+        expect(
+          rectanglesOverlap(heroProjection, object.footprint),
+          `Ksyusha sprite must not overlap ${object.id} at ${id}'s dialogue endpoint`,
+        ).toBe(false)
+      }
+    }
+  })
+
+  it('contains five readable gift sprites on the actual hall-table draw area and initial camera', () => {
+    const table = WORLD.objects.find(({ id }) => id === 'hall-table')
+    expect(table).toBeDefined()
+    expect(table?.drawSize).toEqual({ width: 440, height: 440 })
+    expect(Object.fromEntries(characterIds.map((id) => [id, WORLD.gifts[id].position]))).toEqual({
+      fry: { x: 1495, y: 1208 },
+      panda: { x: 1600, y: 1208 },
+      lena: { x: 1705, y: 1208 },
+      jessie: { x: 1545, y: 1305 },
+      zhenya: { x: 1655, y: 1305 },
+    })
+    const tableBounds = {
+      left: table!.worldPosition.x - table!.drawSize.width * table!.anchor.x,
+      top: table!.worldPosition.y - table!.drawSize.height * table!.anchor.y,
+      right: table!.worldPosition.x + table!.drawSize.width * (1 - table!.anchor.x),
+      bottom: table!.worldPosition.y + table!.drawSize.height * (1 - table!.anchor.y),
+    }
+    const giftBounds = characterIds.map((id) => {
+      const position = WORLD.gifts[id].position
+      return {
+        id,
+        left: position.x - giftManifest.drawSize.width * giftManifest.anchor.x,
+        top: position.y - giftManifest.drawSize.height * giftManifest.anchor.y,
+        right: position.x + giftManifest.drawSize.width * (1 - giftManifest.anchor.x),
+        bottom: position.y + giftManifest.drawSize.height * (1 - giftManifest.anchor.y),
+      }
+    })
+    for (const gift of giftBounds) {
+      expect(gift.left, `${gift.id} left`).toBeGreaterThanOrEqual(tableBounds.left)
+      expect(gift.top, `${gift.id} top`).toBeGreaterThanOrEqual(tableBounds.top)
+      expect(gift.right, `${gift.id} right`).toBeLessThanOrEqual(tableBounds.right)
+      expect(gift.bottom, `${gift.id} bottom`).toBeLessThanOrEqual(tableBounds.bottom)
+      expect(gift.top, `${gift.id} initial 1440x900 camera visibility`).toBeGreaterThanOrEqual(1112)
+    }
+    for (let leftIndex = 0; leftIndex < characterIds.length; leftIndex += 1) {
+      for (let rightIndex = leftIndex + 1; rightIndex < characterIds.length; rightIndex += 1) {
+        const left = WORLD.gifts[characterIds[leftIndex]].position
+        const right = WORLD.gifts[characterIds[rightIndex]].position
+        expect(Math.hypot(left.x - right.x, left.y - right.y)).toBeGreaterThanOrEqual(100)
+      }
     }
   })
 
@@ -187,7 +295,8 @@ describe('WORLD', () => {
         }),
       )
       expect(object.anchor).toEqual(castleProps.anchor)
-      expect(object.drawSize).toEqual(castleProps.drawSize)
+      if (object.id === 'hall-table') expect(object.drawSize).toEqual({ width: 440, height: 440 })
+      else expect(object.drawSize).toEqual(castleProps.drawSize)
       expect(object.worldPosition).toEqual({
         x: object.footprint.x + object.footprint.width / 2,
         y: object.footprint.y + object.footprint.height,
@@ -228,6 +337,29 @@ describe('WORLD', () => {
     }
   })
 
+  it('blocks every collision-bearing object footprint cell, not just representative furniture', () => {
+    const passThroughObjectIds = new Set(['foreground-wall-cap-west', 'interior-double-door', 'foreground-wall-cap-east'])
+    for (const object of WORLD.objects) {
+      if (passThroughObjectIds.has(object.id)) continue
+      const occupiedCells: string[] = []
+      for (let y = 0; y < WORLD.grid.height; y += 1) {
+        for (let x = 0; x < WORLD.grid.width; x += 1) {
+          const center = cellCenter({ x, y })
+          if (
+            center.x >= object.footprint.x &&
+            center.x < object.footprint.x + object.footprint.width &&
+            center.y >= object.footprint.y &&
+            center.y < object.footprint.y + object.footprint.height
+          ) {
+            occupiedCells.push(`${x},${y}`)
+          }
+        }
+      }
+      expect(occupiedCells.length, `${object.id} must cover at least one grid cell`).toBeGreaterThan(0)
+      for (const key of occupiedCells) expect(WORLD.grid.blocked.has(key), `${object.id} collision at ${key}`).toBe(true)
+    }
+  })
+
   it('opens every accepted portal corridor and reaches all five NPC interaction cells', () => {
     const heroCell = {
       x: Math.floor(WORLD.heroStart.x / WORLD.cellSize),
@@ -235,7 +367,10 @@ describe('WORLD', () => {
     }
     expect(
       Object.fromEntries(
-        characterIds.map((id) => [id, findInteractionPath(WORLD.grid, heroCell, WORLD.npcs[id].cell)?.at(-1)]),
+        characterIds.map((id) => [
+          id,
+          findPath(WORLD.grid, heroCell, WORLD.npcs[id].interactionCell)?.at(-1),
+        ]),
       ),
     ).toEqual(Object.fromEntries(characterIds.map((id) => [id, WORLD.npcs[id].interactionCell])))
 

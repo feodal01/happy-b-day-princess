@@ -5,7 +5,7 @@ import { findPath, type Cell } from './navigation'
 import { sampleReveal, type HeroDirection, type RevealSample } from './renderModel'
 import { WORLD, type RoomId } from './world'
 
-export type RuntimeMode = 'idle' | 'moving' | 'intro-exit' | 'reveal'
+export type RuntimeMode = 'idle' | 'moving' | 'intro-exit' | 'reveal' | 'reveal-final'
 
 export type GameEvent =
   | { type: 'CHARACTER_REACHED'; characterId: CharacterId }
@@ -184,7 +184,7 @@ export const createGameRuntime = ({ viewport: initialViewport = DEFAULT_VIEWPORT
   let reveal: ActiveReveal | null = null
 
   const currentMode = (): RuntimeMode => {
-    if (reveal !== null && !reveal.finished) return 'reveal'
+    if (reveal !== null && !reveal.finished) return reveal.isFinalReveal ? 'reveal-final' : 'reveal'
     if (introActive) return 'intro-exit'
     if (heroPath.length > 0 || arrivalPending) return 'moving'
     return 'idle'

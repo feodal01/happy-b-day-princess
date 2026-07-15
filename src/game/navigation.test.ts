@@ -20,4 +20,22 @@ describe('findPath', () => {
     const path = findInteractionPath(grid, { x: 0, y: 2 }, { x: 3, y: 2 })
     expect(path?.at(-1)).toEqual({ x: 2, y: 2 })
   })
+
+  it('keeps the documented up-first tied route and cardinal continuity', () => {
+    const grid = createGrid(5, 5, [{ x: 2, y: 2 }])
+    const path = findPath(grid, { x: 1, y: 2 }, { x: 3, y: 2 })
+
+    expect(path).toEqual([
+      { x: 1, y: 2 },
+      { x: 1, y: 1 },
+      { x: 2, y: 1 },
+      { x: 3, y: 1 },
+      { x: 3, y: 2 },
+    ])
+    for (let index = 1; index < (path?.length ?? 0); index += 1) {
+      const previous = path![index - 1]
+      const current = path![index]
+      expect(Math.abs(current.x - previous.x) + Math.abs(current.y - previous.y)).toBe(1)
+    }
+  })
 })

@@ -9,6 +9,10 @@ import {
 } from './renderModel'
 
 describe('buildRenderList', () => {
+  it('locks the approved literal golden hover color', () => {
+    expect(HOVER_GLOW).toBe('#f3ce78')
+  })
+
   it('filters baked art and orders background, prop, depth-sorted actors, foreground, and effects', () => {
     expect(
       buildRenderList([

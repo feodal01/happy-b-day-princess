@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "typecheck": "tsc -b --pretty false",
+    "typecheck": "tsc -b --pretty false && tsc -p tsconfig.e2e.json --pretty false",
     "lint": "oxlint src",
     "test": "vitest run",
     "test:watch": "vitest",

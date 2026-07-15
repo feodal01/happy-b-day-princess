@@ -23,6 +23,24 @@ interface SpritePlacement {
   alpha?: number
 }
 
+export interface CastleLightTarget {
+  kind: 'window' | 'candle' | 'stained-glass'
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export const CASTLE_LIGHT_TARGETS: readonly CastleLightTarget[] = Object.freeze([
+  { kind: 'window', x: 130, y: 805, width: 720, height: 235 },
+  { kind: 'window', x: 2370, y: 70, width: 650, height: 220 },
+  { kind: 'stained-glass', x: 1375, y: 62, width: 450, height: 230 },
+  { kind: 'candle', x: 1045, y: 1000, width: 118, height: 220 },
+  { kind: 'candle', x: 2037, y: 1000, width: 118, height: 220 },
+  { kind: 'candle', x: 1390, y: 340, width: 80, height: 92 },
+  { kind: 'candle', x: 1730, y: 340, width: 80, height: 92 },
+])
+
 const giftState = (state: QuestState, characterId: CharacterId): GiftRenderState => {
   if (state.revealedCharacterIds.includes(characterId)) return 'open'
   if (state.phase === 'reveal' && state.pendingRevealId === characterId) return 'revealing'
@@ -165,8 +183,25 @@ const drawRevealEffects = (
 
   if (sample.celebrationAlpha <= 0) return
   context.save()
-  context.globalAlpha = sample.castleLightAlpha * 0.22
   context.globalCompositeOperation = 'screen'
+  for (const target of CASTLE_LIGHT_TARGETS) {
+    const lightColor = target.kind === 'stained-glass' ? '#df8fad' : target.kind === 'window' ? '#fff3df' : '#f3ce78'
+    context.fillStyle = lightColor
+    context.globalAlpha = sample.castleLightAlpha * (target.kind === 'candle' ? 0.09 : 0.08)
+    context.fillRect(target.x, target.y, target.width, target.height)
+    context.shadowColor = lightColor
+    context.shadowBlur = target.kind === 'candle' ? 34 : 46
+    context.globalAlpha = sample.castleLightAlpha * (target.kind === 'candle' ? 0.72 : 0.24)
+    if (target.kind === 'candle') {
+      context.fillRect(target.x + target.width / 2 - 8, target.y + target.height * 0.22, 16, 26)
+    } else {
+      const insetX = target.width * 0.14
+      const insetY = target.height * 0.16
+      context.fillRect(target.x + insetX, target.y + insetY, target.width - insetX * 2, target.height - insetY * 2)
+    }
+    context.shadowBlur = 0
+  }
+  context.globalAlpha = sample.castleLightAlpha * 0.22
   context.fillStyle = '#f6ddb9'
   context.fillRect(0, 0, WORLD.width, WORLD.height)
   context.globalCompositeOperation = 'source-over'
@@ -176,16 +211,18 @@ const drawRevealEffects = (
     context.fillStyle = light.color
     context.arc(
       WORLD.tableCenter.x + Math.cos(light.angle) * 180,
-      WORLD.tableCenter.y - 130 + Math.sin(light.angle) * 82,
+      WORLD.tableCenter.y + 20 + Math.sin(light.angle) * 45,
       13,
       0,
       Math.PI * 2,
     )
     context.fill()
   }
+  const particleWidth = Math.max(1, runtime.viewport.x - 16)
+  const particleHeight = Math.max(1, runtime.viewport.y - 16)
   for (let index = 0; index < 28; index += 1) {
-    const x = (index * 137 + reveal.progress * 910) % WORLD.width
-    const y = (index * 83 + reveal.progress * 1500) % WORLD.height
+    const x = runtime.camera.x + ((index * 137 + reveal.progress * 910) % particleWidth)
+    const y = runtime.camera.y + ((index * 83 + reveal.progress * 1500) % particleHeight)
     context.globalAlpha = index % 2 === 0 ? sample.petalAlpha : sample.confettiAlpha
     context.fillStyle = index % 3 === 0 ? '#df8fad' : index % 3 === 1 ? '#d6aa61' : '#fff3df'
     context.fillRect(x, y, index % 2 === 0 ? 8 : 12, index % 2 === 0 ? 14 : 6)

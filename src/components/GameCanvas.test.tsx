@@ -4,7 +4,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QUEST_CONTENT } from '../content/questContent'
 import { validateAssetManifest, type AssetId, type LoadedGameAssets } from '../game/assets'
-import { renderGameFrame } from '../game/renderer'
+import { CASTLE_LIGHT_TARGETS, renderGameFrame } from '../game/renderer'
+import { sampleReveal } from '../game/renderModel'
 import { createGameRuntime, type GameEvent, type GameRuntime, type GameRuntimeSnapshot } from '../game/runtime'
 import { WORLD } from '../game/world'
 import { initialQuestState } from '../quest/questReducer'
@@ -213,6 +214,78 @@ describe('GameCanvas quest synchronization', () => {
     expect(callbacks.onCharacterReached).toHaveBeenCalledWith('fry')
   })
 
+  it('keeps transparent hotspots keyboard-only so Canvas owns the primary pointer flow', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/game.css'), 'utf8')
+    expect(css).toMatch(/\.game-canvas__hotspot\s*\{[^}]*pointer-events:\s*none/s)
+    expect(css).toMatch(/\.game-notice\s*\{[^}]*pointer-events:\s*none/s)
+  })
+
+  it('emits deterministic step, door, reveal, gift, and fifth-celebration audio cues once', () => {
+    const raf = installRafHarness()
+    const fake = fakeRuntime()
+    const onAudioCue = vi.fn()
+    const explore = stateFor({ phase: 'explore' })
+    const view = render(
+      <GameCanvas
+        {...propsFor(explore)}
+        onAudioCue={onAudioCue}
+        runtimeFactory={() => fake.runtime}
+        reducedMotion={false}
+      />,
+    )
+    raf.flush(0)
+    fake.setSnapshot(snapshot({
+      hero: { position: { x: WORLD.heroStart.x + 32, y: WORLD.heroStart.y }, direction: 'right', moving: true },
+    }))
+    raf.flush(16)
+    fake.queue({ type: 'ROOM_CHANGED', roomId: 'fireplace-room' })
+    raf.flush(32)
+
+    const finalRevealState = stateFor({
+      phase: 'reveal',
+      activeCharacterId: 'panda',
+      pendingRevealId: 'panda',
+      revealedCharacterIds: ['fry', 'lena', 'jessie', 'zhenya'],
+    })
+    fake.setSnapshot(snapshot({
+      mode: 'reveal-final',
+      movementLocked: true,
+      reveal: {
+        characterId: 'panda',
+        isFinalReveal: true,
+        reducedMotion: false,
+        progress: 0.1,
+        sample: sampleReveal(0.1, true),
+        finished: false,
+      },
+    }))
+    view.rerender(
+      <GameCanvas
+        {...propsFor(finalRevealState)}
+        onAudioCue={onAudioCue}
+        runtimeFactory={() => fake.runtime}
+        reducedMotion={false}
+      />,
+    )
+    raf.flush(48)
+    fake.setSnapshot(snapshot({
+      mode: 'reveal-final',
+      movementLocked: true,
+      reveal: {
+        characterId: 'panda',
+        isFinalReveal: true,
+        reducedMotion: false,
+        progress: 0.5,
+        sample: sampleReveal(0.5, true),
+        finished: false,
+      },
+    }))
+    raf.flush(64)
+    raf.flush(80)
+
+    expect(onAudioCue.mock.calls.map(([cue]) => cue)).toEqual(['step', 'door', 'star', 'finale', 'gift'])
+  })
+
   it('clears a focused character hover as soon as an accepted movement request begins', () => {
     installRafHarness()
     const fake = fakeRuntime()
@@ -288,7 +361,18 @@ describe('GameCanvas quest synchronization', () => {
 
   it('updates room and browser diagnostics imperatively without a frame rerender', () => {
     const raf = installRafHarness()
-    const fake = fakeRuntime(snapshot({ roomId: 'mirror-gallery', mode: 'reveal' }))
+    const fake = fakeRuntime(snapshot({
+      roomId: 'mirror-gallery',
+      mode: 'reveal',
+      reveal: {
+        characterId: 'lena',
+        isFinalReveal: false,
+        reducedMotion: false,
+        progress: 0.76,
+        sample: sampleReveal(0.76, false),
+        finished: false,
+      },
+    }))
     const reveal = stateFor({
       phase: 'reveal',
       activeCharacterId: 'lena',
@@ -300,7 +384,7 @@ describe('GameCanvas quest synchronization', () => {
     raf.flush(0)
     const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
     expect(canvas).toHaveAttribute('data-hero-cell', '50,53')
-    expect(canvas).toHaveAttribute('data-camera', '960.00,1280.00')
+    expect(canvas).toHaveAttribute('data-camera', '960.00,1280.00,1.00')
     expect(canvas).toHaveAttribute('data-runtime-mode', 'reveal')
     expect(canvas).toHaveAttribute('data-hovered-character', '')
     expect(canvas).toHaveAttribute(
@@ -308,7 +392,15 @@ describe('GameCanvas quest synchronization', () => {
       'fry=open,panda=open,lena=revealing,jessie=enchanted,zhenya=enchanted',
     )
     expect(canvas).toHaveAttribute('data-reveal-label', 'Алмазная мозаика')
+    expect(canvas).toHaveAttribute('data-reveal-stage', 'label')
+    expect(canvas).toHaveAttribute('data-reveal-progress', '0.76')
     expect(screen.getByRole('status')).toHaveTextContent('Зеркальная галерея')
+    expect(screen.getByRole('status')).toHaveAttribute('aria-atomic', 'true')
+
+    fake.setSnapshot(snapshot())
+    raf.flush(16)
+    expect(canvas).toHaveAttribute('data-reveal-stage', '')
+    expect(canvas).toHaveAttribute('data-reveal-progress', '')
   })
 
   it('cancels a stale prior-instance frame before a fresh runtime session mounts', () => {
@@ -413,6 +505,23 @@ describe('renderGameFrame', () => {
     expect(drawImage.mock.calls.filter(([image]) => image === assets.images.gifts)).toHaveLength(6)
   })
 
+  it('renders every hovered NPC with the literal golden glow and exact content name plaque', () => {
+    for (const id of Object.keys(QUEST_CONTENT) as CharacterId[]) {
+      const { context } = recordingCanvasContext()
+      const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+      renderGameFrame(context, assets, runtime.snapshot(), stateFor({ phase: 'explore' }), {
+        hoveredCharacterId: id,
+        devicePixelRatio: 1,
+      })
+      expect(context.shadowColor, id).toBe('#f3ce78')
+      expect(context.fillText, id).toHaveBeenCalledWith(
+        QUEST_CONTENT[id].name,
+        WORLD.npcs[id].position.x,
+        expect.any(Number),
+      )
+    }
+  })
+
   it('draws all five final orbit lights plus petals and confetti before completion', () => {
     const { context } = recordingCanvasContext()
     const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
@@ -431,7 +540,26 @@ describe('renderGameFrame', () => {
     })
 
     expect(context.arc).toHaveBeenCalledTimes(5)
+    const labelBottom = WORLD.gifts.zhenya.position.y - 152
+    for (const [, y, radius] of vi.mocked(context.arc).mock.calls) {
+      expect(y - radius, 'orbit light must not cover the reveal label').toBeGreaterThan(labelBottom)
+    }
     expect(context.fillRect).toHaveBeenCalled()
     expect(context.fillText).toHaveBeenCalledWith('Ювелирный сертификат', expect.any(Number), expect.any(Number))
+    expect(new Set(CASTLE_LIGHT_TARGETS.map(({ kind }) => kind))).toEqual(new Set(['window', 'candle', 'stained-glass']))
+    for (const target of CASTLE_LIGHT_TARGETS) {
+      expect(context.fillRect).toHaveBeenCalledWith(target.x, target.y, target.width, target.height)
+    }
+    const snapshot = runtime.snapshot()
+    const particleRects = vi.mocked(context.fillRect).mock.calls.filter(([, , width, height]) =>
+      (width === 8 && height === 14) || (width === 12 && height === 6),
+    )
+    expect(particleRects).toHaveLength(28)
+    for (const [x, y] of particleRects) {
+      expect(x).toBeGreaterThanOrEqual(snapshot.camera.x)
+      expect(x).toBeLessThan(snapshot.camera.x + snapshot.viewport.x)
+      expect(y).toBeGreaterThanOrEqual(snapshot.camera.y)
+      expect(y).toBeLessThan(snapshot.camera.y + snapshot.viewport.y)
+    }
   })
 })

@@ -178,7 +178,7 @@ const worldObject = (
     assetFrameId,
     worldPosition: { x: footprint.x + footprint.width / 2, y: footprint.y + footprint.height },
     anchor: FRAME_ANCHOR,
-    drawSize: FRAME_DRAW_SIZE,
+    drawSize: id === 'hall-table' ? { width: 440, height: 440 } : FRAME_DRAW_SIZE,
     footprint,
     depthPolicy:
       visualMode === 'baked' ? 'never-draw' : visualMode === 'prop' ? 'before-actors' : 'after-actors',
@@ -312,44 +312,44 @@ const NPCS = {
     roomId: 'fireplace-room',
     position: { x: 2460, y: 1510 },
     cell: { x: 76, y: 47 },
-    interactionCell: { x: 76, y: 46 },
+    interactionCell: { x: 79, y: 47 },
   },
   panda: {
     characterId: 'panda',
     roomId: 'library',
     position: { x: 750, y: 540 },
     cell: { x: 23, y: 16 },
-    interactionCell: { x: 24, y: 16 },
+    interactionCell: { x: 26, y: 17 },
   },
   lena: {
     characterId: 'lena',
     roomId: 'mirror-gallery',
     position: { x: 2350, y: 540 },
     cell: { x: 73, y: 16 },
-    interactionCell: { x: 72, y: 16 },
+    interactionCell: { x: 70, y: 18 },
   },
   jessie: {
     characterId: 'jessie',
     roomId: 'winter-garden',
     position: { x: 750, y: 1510 },
     cell: { x: 23, y: 47 },
-    interactionCell: { x: 23, y: 46 },
+    interactionCell: { x: 26, y: 47 },
   },
   zhenya: {
     characterId: 'zhenya',
     roomId: 'throne-room',
     position: { x: 1600, y: 430 },
     cell: { x: 50, y: 13 },
-    interactionCell: { x: 51, y: 13 },
+    interactionCell: { x: 52, y: 15 },
   },
 } as const satisfies Readonly<Record<CharacterId, NpcDefinition>>
 
 const GIFTS = {
-  fry: { characterId: 'fry', position: { x: 1526, y: 1063 } },
-  panda: { characterId: 'panda', position: { x: 1601, y: 1035 } },
-  lena: { characterId: 'lena', position: { x: 1676, y: 1063 } },
-  jessie: { characterId: 'jessie', position: { x: 1561, y: 1293 } },
-  zhenya: { characterId: 'zhenya', position: { x: 1646, y: 1293 } },
+  fry: { characterId: 'fry', position: { x: 1495, y: 1208 } },
+  panda: { characterId: 'panda', position: { x: 1600, y: 1208 } },
+  lena: { characterId: 'lena', position: { x: 1705, y: 1208 } },
+  jessie: { characterId: 'jessie', position: { x: 1545, y: 1305 } },
+  zhenya: { characterId: 'zhenya', position: { x: 1655, y: 1305 } },
 } as const satisfies Readonly<Record<CharacterId, GiftDefinition>>
 
 export const WORLD: WorldDefinition = {

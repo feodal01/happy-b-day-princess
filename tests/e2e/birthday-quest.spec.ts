@@ -1,0 +1,383 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { CHARACTER_IDS, QUEST_CONTENT } from '../../src/content/questContent'
+import type { CharacterId } from '../../src/quest/types'
+import { findPath, type Cell } from '../../src/game/navigation'
+import { WORLD } from '../../src/game/world'
+
+const INTRO =
+  'Ксюша, с днём рождения! Сегодня этот замок проснулся только для тебя. В его залах тебя ждут пять хранителей и пять загадок. Каждая приведёт к подарку, спрятанному уже не в замке, а в нашем мире. Найди ответ, скажи его мне, а когда тайна раскроется — нажми «Я отгадала!». Тогда чёрные чары спадут с одного подарка. Я тоже приготовил загадку и буду ждать тебя в Тронном зале. Удачи, моя принцесса!'
+
+const ROOM_LABELS = {
+  library: 'Библиотека',
+  'winter-garden': 'Зимний сад',
+  'throne-room': 'Тронный зал',
+  'mirror-gallery': 'Зеркальная галерея',
+  'fireplace-room': 'Каминная',
+} as const
+
+const TOUR: readonly { id: CharacterId; roomId: keyof typeof ROOM_LABELS; approach: Cell }[] = [
+  { id: 'panda', roomId: 'library', approach: { x: 29, y: 20 } },
+  { id: 'jessie', roomId: 'winter-garden', approach: { x: 27, y: 42 } },
+  { id: 'zhenya', roomId: 'throne-room', approach: { x: 50, y: 18 } },
+  { id: 'lena', roomId: 'mirror-gallery', approach: { x: 70, y: 20 } },
+  { id: 'fry', roomId: 'fireplace-room', approach: { x: 72, y: 37 } },
+]
+
+const REVEAL_ORDER = ['zhenya', 'jessie', 'fry', 'lena', 'panda'] as const satisfies readonly CharacterId[]
+const APPROACH_BY_ID = Object.fromEntries(TOUR.map(({ id, approach }) => [id, approach])) as Record<CharacterId, Cell>
+
+interface AssetManifest {
+  assets: readonly { src: string }[]
+}
+
+interface Audit {
+  errors: string[]
+  requests: Set<string>
+}
+
+const parseCell = (value: string | null): Cell => {
+  const [x, y] = (value ?? '').split(',').map(Number)
+  if (!Number.isInteger(x) || !Number.isInteger(y)) throw new Error(`Invalid data-hero-cell: ${value}`)
+  return { x, y }
+}
+
+const parseCamera = (value: string | null): { x: number; y: number; scale: number } => {
+  const [x, y, scale] = (value ?? '').split(',').map(Number)
+  if (![x, y, scale].every(Number.isFinite) || scale <= 0) throw new Error(`Invalid data-camera: ${value}`)
+  return { x, y, scale }
+}
+
+const cellCenter = (cell: Cell) => ({
+  x: cell.x * WORLD.cellSize + WORLD.cellSize / 2,
+  y: cell.y * WORLD.cellSize + WORLD.cellSize / 2,
+})
+
+const installAudit = (page: Page): Audit => {
+  const expectedOrigin = 'http://127.0.0.1:5173'
+  const audit: Audit = { errors: [], requests: new Set() }
+  page.on('pageerror', (error) => audit.errors.push(`pageerror: ${error.message}`))
+  page.on('console', (message) => {
+    if (message.type() === 'error') audit.errors.push(`console: ${message.text()}`)
+  })
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.origin !== expectedOrigin) audit.errors.push(`external request: ${request.url()}`)
+    else audit.requests.add(url.pathname)
+  })
+  page.on('response', (response) => {
+    const url = new URL(response.url())
+    if (url.origin === expectedOrigin && response.status() >= 400) {
+      audit.errors.push(`failed local response ${response.status()}: ${url.pathname}`)
+    }
+  })
+  return audit
+}
+
+const canvasFor = (page: Page) => page.getByRole('img', { name: 'Сказочный замок' })
+
+const waitForCameraStable = async (page: Page): Promise<void> => {
+  const canvas = canvasFor(page)
+  await expect
+    .poll(async () => {
+      const first = parseCamera(await canvas.getAttribute('data-camera'))
+      await page.waitForTimeout(80)
+      const second = parseCamera(await canvas.getAttribute('data-camera'))
+      return Math.hypot(first.x - second.x, first.y - second.y)
+    })
+    .toBeLessThan(0.75)
+}
+
+const screenPointForWorld = async (page: Page, worldPoint: { x: number; y: number }) => {
+  const canvas = canvasFor(page)
+  const [box, camera] = await Promise.all([
+    canvas.boundingBox(),
+    canvas.getAttribute('data-camera').then(parseCamera),
+  ])
+  if (box === null) throw new Error('Canvas has no bounding box')
+  return {
+    x: box.x + (worldPoint.x - camera.x) * camera.scale,
+    y: box.y + (worldPoint.y - camera.y) * camera.scale,
+    box,
+  }
+}
+
+const assertCanvasOwnsPoint = async (page: Page, point: { x: number; y: number }): Promise<void> => {
+  const tagName = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.tagName ?? '',
+    { x: point.x, y: point.y },
+  )
+  expect(tagName).toBe('CANVAS')
+}
+
+const clickWorld = async (page: Page, worldPoint: { x: number; y: number }): Promise<void> => {
+  const point = await screenPointForWorld(page, worldPoint)
+  expect(point.x).toBeGreaterThanOrEqual(point.box.x)
+  expect(point.x).toBeLessThanOrEqual(point.box.x + point.box.width)
+  expect(point.y).toBeGreaterThanOrEqual(point.box.y)
+  expect(point.y).toBeLessThanOrEqual(point.box.y + point.box.height)
+  await assertCanvasOwnsPoint(page, point)
+  await page.mouse.click(point.x, point.y)
+}
+
+const moveToCell = async (page: Page, target: Cell): Promise<void> => {
+  const canvas = canvasFor(page)
+  for (let segment = 0; segment < 40; segment += 1) {
+    const current = parseCell(await canvas.getAttribute('data-hero-cell'))
+    if (current.x === target.x && current.y === target.y) {
+      await expect(canvas).toHaveAttribute('data-runtime-mode', 'idle')
+      await waitForCameraStable(page)
+      return
+    }
+    const path = findPath(WORLD.grid, current, target)
+    if (path === null) throw new Error(`No walkable path from ${current.x},${current.y} to ${target.x},${target.y}`)
+    await waitForCameraStable(page)
+    const camera = parseCamera(await canvas.getAttribute('data-camera'))
+    const box = await canvas.boundingBox()
+    if (box === null) throw new Error('Canvas has no bounding box')
+    let chosen: Cell | null = null
+    for (let index = path.length - 1; index >= 1; index -= 1) {
+      const world = cellCenter(path[index])
+      const x = box.x + (world.x - camera.x) * camera.scale
+      const y = box.y + (world.y - camera.y) * camera.scale
+      if (
+        x >= box.x + 100 &&
+        x <= box.x + box.width - 100 &&
+        y >= box.y + 120 &&
+        y <= box.y + box.height - 80
+      ) {
+        chosen = path[index]
+        break
+      }
+    }
+    if (chosen === null) throw new Error(`No visible path segment toward ${target.x},${target.y}`)
+    await clickWorld(page, cellCenter(chosen))
+    await expect(canvas).toHaveAttribute('data-hero-cell', `${chosen.x},${chosen.y}`, { timeout: 20_000 })
+    await expect(canvas).toHaveAttribute('data-runtime-mode', 'idle', { timeout: 20_000 })
+  }
+  throw new Error(`Exceeded movement segment limit for ${target.x},${target.y}`)
+}
+
+const hoverCharacter = async (page: Page, id: CharacterId): Promise<void> => {
+  const canvas = canvasFor(page)
+  const point = await screenPointForWorld(page, WORLD.npcs[id].position)
+  await assertCanvasOwnsPoint(page, point)
+  await page.mouse.move(point.x, point.y)
+  await expect(canvas).toHaveAttribute('data-hovered-character', id)
+}
+
+const clickCharacter = async (page: Page, id: CharacterId): Promise<void> => {
+  const point = await screenPointForWorld(page, WORLD.npcs[id].position)
+  await assertCanvasOwnsPoint(page, point)
+  await page.mouse.click(point.x, point.y)
+}
+
+const startStory = async (page: Page): Promise<void> => {
+  const title = page.locator('.title-screen')
+  await expect(title).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Ксюша и Замок пяти тайн' })).toBeVisible()
+  await expect(title.locator('h1 span')).toHaveText(['Ксюша и', 'Замок пяти тайн'])
+  await expect(page.getByRole('button', { name: 'Войти в сказку' })).toBeVisible()
+  await expect(title.locator('h1, button')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Войти в сказку' }).click()
+
+  const intro = page.getByRole('dialog')
+  await expect(intro).toContainText(INTRO)
+  await intro.click({ position: { x: 80, y: 80 } })
+  await page.getByRole('button', { name: 'Продолжить' }).click()
+  await page.locator('.game-canvas__hotspot[aria-label="Поговорить с Фраем"]').waitFor({ state: 'attached', timeout: 12_000 })
+  await expect(canvasFor(page)).toHaveAttribute('data-runtime-mode', 'idle')
+  await waitForCameraStable(page)
+}
+
+const expectedGiftStates = (openIds: readonly CharacterId[]): string => {
+  const open = new Set(openIds)
+  return CHARACTER_IDS.map((id) => `${id}=${open.has(id) ? 'open' : 'enchanted'}`).join(',')
+}
+
+const revealCharacter = async (
+  page: Page,
+  id: CharacterId,
+  alreadyOpen: readonly CharacterId[],
+  isFinal: boolean,
+): Promise<void> => {
+  const canvas = canvasFor(page)
+  await moveToCell(page, APPROACH_BY_ID[id])
+  await hoverCharacter(page, id)
+  await clickCharacter(page, id)
+  const dialogue = page.getByRole('dialog')
+  await expect(dialogue).toBeVisible({ timeout: 20_000 })
+  await expect(canvas).toHaveAttribute(
+    'data-hero-cell',
+    `${WORLD.npcs[id].interactionCell.x},${WORLD.npcs[id].interactionCell.y}`,
+  )
+  await dialogue.click({ position: { x: 90, y: 80 } })
+  await page.getByRole('button', { name: 'Я отгадала!' }).click()
+  const success = page.getByRole('dialog')
+  await expect(success).toContainText(QUEST_CONTENT[id].successText)
+  await expect(page.locator('.progress-plaque')).toHaveText(`Раскрыто тайн: ${alreadyOpen.length} из 5`)
+  await expect(canvas).toHaveAttribute('data-gift-states', expectedGiftStates(alreadyOpen))
+  await success.click({ position: { x: 90, y: 80 } })
+  await expect(canvas).toHaveAttribute('data-reveal-label', QUEST_CONTENT[id].giftLabel)
+  await expect(canvas).toHaveAttribute('data-runtime-mode', isFinal ? 'reveal-final' : 'reveal')
+  if (isFinal) {
+    await expect(page.getByRole('dialog', { name: 'Ксюша, с днём рождения, моя принцесса!' })).toHaveCount(0)
+    const reducedMotion = await page.evaluate(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    if (!reducedMotion) {
+      await expect(canvas).toHaveAttribute('data-reveal-stage', 'label')
+      await expect
+        .poll(async () => Number(await canvas.getAttribute('data-reveal-progress')))
+        .toBeGreaterThanOrEqual(0.75)
+      await expect(canvas).toHaveAttribute('data-runtime-mode', 'reveal-final')
+      expect(Number(await canvas.getAttribute('data-reveal-progress'))).toBeLessThan(0.88)
+      const viewport = page.viewportSize()!
+      await page.screenshot({ path: resolve(process.cwd(), `docs/qa/final-reveal-${viewport.width}x${viewport.height}.png`) })
+    }
+  }
+  const nextOpen = [...alreadyOpen, id]
+  await expect(page.locator('.progress-plaque')).toHaveText(`Раскрыто тайн: ${nextOpen.length} из 5`, { timeout: 12_000 })
+  await expect(canvas).toHaveAttribute('data-gift-states', expectedGiftStates(nextOpen))
+  await expect(canvas).toHaveAttribute('data-reveal-label', '')
+}
+
+const verifyAudit = (audit: Audit): void => {
+  const manifest = JSON.parse(
+    readFileSync(resolve(process.cwd(), 'public/assets/manifest.json'), 'utf8'),
+  ) as AssetManifest
+  for (const { src } of manifest.assets) expect(audit.requests.has(src)).toBe(true)
+  expect(audit.requests.has('/assets/manifest.json')).toBe(true)
+  expect(audit.errors).toEqual([])
+}
+
+test('completes the free-order Canvas quest, stays, repeats, and reloads without persistence', async ({ page }, testInfo) => {
+  const audit = installAudit(page)
+  await page.goto('/')
+  const viewport = page.viewportSize()!
+  await expect(page.locator('.title-screen')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Ксюша и Замок пяти тайн' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Войти в сказку' })).toBeVisible()
+  await page.screenshot({ path: resolve(process.cwd(), `docs/qa/title-${viewport.width}x${viewport.height}.png`) })
+  await startStory(page)
+  const canvas = canvasFor(page)
+  await expect(page.locator('.progress-plaque')).toHaveText('Раскрыто тайн: 0 из 5')
+  await expect(page.locator('.sound-toggle')).toHaveAttribute('aria-label', 'Звук')
+  await expect(page.locator('.game-notice, .dialogue-panel')).toHaveCount(0)
+  await expect(canvas).toHaveAttribute('data-hovered-character', '')
+
+  await moveToCell(page, { x: 50, y: 46 })
+  await page.screenshot({ path: resolve(process.cwd(), `docs/qa/game-${viewport.width}x${viewport.height}.png`) })
+
+  for (const { id, roomId, approach } of TOUR) {
+    await moveToCell(page, approach)
+    await expect(page.locator('.game-canvas [role="status"]')).toHaveText(`Текущая комната: ${ROOM_LABELS[roomId]}`)
+    await hoverCharacter(page, id)
+    if (id === 'zhenya') {
+      await page.screenshot({ path: resolve(process.cwd(), `docs/qa/throne-${viewport.width}x${viewport.height}.png`) })
+    }
+  }
+
+  await clickCharacter(page, 'fry')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(canvas).toHaveAttribute(
+    'data-hero-cell',
+    `${WORLD.npcs.fry.interactionCell.x},${WORLD.npcs.fry.interactionCell.y}`,
+    { timeout: 20_000 },
+  )
+  const fryDialogue = page.getByRole('dialog')
+  await expect(fryDialogue).toBeVisible()
+  await fryDialogue.click({ position: { x: 90, y: 80 } })
+  for (const line of QUEST_CONTENT.fry.riddleLines) await expect(fryDialogue).toContainText(line)
+  await page.screenshot({ path: resolve(process.cwd(), `docs/qa/dialogue-${viewport.width}x${viewport.height}.png`) })
+  const heroWhileDialogue = await canvas.getAttribute('data-hero-cell')
+  const box = await canvas.boundingBox()
+  if (box === null) throw new Error('Canvas has no bounding box')
+  const safeCanvasPoint = { x: box.x + box.width / 2, y: box.y + 120 }
+  await assertCanvasOwnsPoint(page, safeCanvasPoint)
+  await page.mouse.click(safeCanvasPoint.x, safeCanvasPoint.y)
+  await expect(canvas).toHaveAttribute('data-hero-cell', heroWhileDialogue ?? '')
+  await page.getByRole('button', { name: 'Мне нужно подумать' }).click()
+  await expect(page.locator('.progress-plaque')).toHaveText('Раскрыто тайн: 0 из 5')
+
+  await moveToCell(page, { x: 50, y: 50 })
+  const beforeBlocked = await canvas.getAttribute('data-hero-cell')
+  await clickWorld(page, { x: WORLD.tableCenter.x, y: 1380 })
+  await expect(page.getByTestId('path-blocked-mark')).toBeVisible()
+  await expect(canvas).toHaveAttribute('data-hero-cell', beforeBlocked ?? '')
+  await clickWorld(page, { x: 1600, y: 1900 })
+  await expect(page.getByText('За воротами подождёт обычный мир — сегодня все дороги ведут к тайнам замка')).toBeVisible()
+  await expect(canvas).toHaveAttribute('data-hero-cell', beforeBlocked ?? '')
+
+  const open: CharacterId[] = []
+  for (const id of REVEAL_ORDER) {
+    await revealCharacter(page, id, open, open.length === 4)
+    open.push(id)
+    if (open.length === 2) {
+      const heroBeforeResize = await canvas.getAttribute('data-hero-cell')
+      const giftsBeforeResize = await canvas.getAttribute('data-gift-states')
+      const resized = viewport.width === 1440 ? { width: 1280, height: 720 } : { width: 1366, height: 768 }
+      await page.setViewportSize(resized)
+      await expect(page.locator('.progress-plaque')).toHaveText('Раскрыто тайн: 2 из 5')
+      await expect(canvas).toHaveAttribute('data-hero-cell', heroBeforeResize ?? '')
+      await expect(canvas).toHaveAttribute('data-gift-states', giftsBeforeResize ?? '')
+      await page.setViewportSize(viewport)
+      await waitForCameraStable(page)
+
+      const progressBeforeSound = await page.locator('.progress-plaque').textContent()
+      await page.getByRole('button', { name: 'Звук' }).click()
+      await expect(page.getByRole('button', { name: 'Звук' })).toHaveAttribute('aria-pressed', 'false')
+      await page.getByRole('button', { name: 'Звук' }).click()
+      await expect(page.getByRole('button', { name: 'Звук' })).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.locator('.progress-plaque')).toHaveText(progressBeforeSound ?? '')
+    }
+    if (open.length === 4) {
+      await expect(page.getByRole('dialog', { name: 'Ксюша, с днём рождения, моя принцесса!' })).toHaveCount(0)
+    }
+  }
+
+  const finale = page.getByRole('dialog', { name: 'Ксюша, с днём рождения, моя принцесса!' })
+  await expect(finale).toBeVisible()
+  await expect(finale).toContainText('Все пять тайн раскрыты, но главное сокровище этого замка — ты.')
+  await expect(finale).toContainText('Я люблю тебя. Твой Женя ❤️')
+  await page.screenshot({ path: resolve(process.cwd(), `docs/qa/finale-${viewport.width}x${viewport.height}.png`) })
+  await page.getByRole('button', { name: 'Остаться в замке' }).click()
+  await expect(page.locator('.progress-plaque')).toHaveText('Раскрыто тайн: 5 из 5')
+  await expect(canvas).toHaveAttribute('data-gift-states', expectedGiftStates(CHARACTER_IDS))
+
+  await moveToCell(page, APPROACH_BY_ID.panda)
+  await clickCharacter(page, 'panda')
+  const completed = page.getByRole('dialog')
+  await expect(completed).toContainText(QUEST_CONTENT.panda.completedText)
+  await expect(page.getByRole('button', { name: 'Я отгадала!' })).toHaveCount(0)
+  await expect(canvas).toHaveAttribute('data-reveal-label', '')
+  await page.keyboard.press('Escape')
+  await expect(completed).toHaveCount(0)
+  await expect(page.locator('.progress-plaque')).toHaveText('Раскрыто тайн: 5 из 5')
+
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Ксюша и Замок пяти тайн' })).toBeVisible()
+  await startStory(page)
+  await expect(page.locator('.progress-plaque')).toHaveText('Раскрыто тайн: 0 из 5')
+  await expect(canvasFor(page)).toHaveAttribute('data-gift-states', expectedGiftStates([]))
+  verifyAudit(audit)
+  await testInfo.attach('final-state', { body: Buffer.from('completed/stay/reload passed'), contentType: 'text/plain' })
+})
+
+test('the finale restart button returns to the exact fresh two-line title', async ({ page }) => {
+  const audit = installAudit(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await startStory(page)
+  const open: CharacterId[] = []
+  for (const id of REVEAL_ORDER) {
+    await revealCharacter(page, id, open, open.length === 4)
+    open.push(id)
+  }
+  await page.getByRole('button', { name: 'Начать сказку заново' }).click()
+  await expect(page.getByRole('heading', { name: 'Ксюша и Замок пяти тайн' })).toBeVisible()
+  await expect(page.locator('.title-screen h1 span')).toHaveText(['Ксюша и', 'Замок пяти тайн'])
+  await startStory(page)
+  await expect(page.locator('.progress-plaque')).toHaveText('Раскрыто тайн: 0 из 5')
+  await expect(canvasFor(page)).toHaveAttribute('data-gift-states', expectedGiftStates([]))
+  verifyAudit(audit)
+})

@@ -138,6 +138,16 @@ describe('createGameRuntime cut scenes', () => {
       expect(events.filter((event) => event.type === 'REVEAL_FINISHED')).toHaveLength(1)
     }
   })
+
+  it('exposes the fifth celebration as reveal-final for browser observation', () => {
+    const runtime = createGameRuntime()
+    runtime.startReveal('panda', true, false)
+    expect(runtime.snapshot().mode).toBe('reveal-final')
+
+    const ordinary = createGameRuntime()
+    ordinary.startReveal('panda', false, false)
+    expect(ordinary.snapshot().mode).toBe('reveal')
+  })
 })
 
 describe('createGameRuntime viewport', () => {
