@@ -1,6 +1,6 @@
 # Fidelity ledger: «Ксюша и Замок пяти тайн»
 
-Дата проверки: 15 июля 2026 года.
+Дата проверки: 16 июля 2026 года.
 
 Принятый визуальный источник: [`docs/design/concept-primary.png`](../design/concept-primary.png). Проверяемый рендер — настоящие Canvas-кадры приложения, а не отдельный макет.
 
@@ -18,10 +18,25 @@
 | Титул | [`title-1440x900.png`](title-1440x900.png) | [`title-1280x720.png`](title-1280x720.png) |
 | Вход через южные ворота | [`entry-1440x900.png`](entry-1440x900.png) | [`entry-1280x720.png`](entry-1280x720.png) |
 | Основная игра | [`game-1440x900.png`](game-1440x900.png) | [`game-1280x720.png`](game-1280x720.png) |
+| Зимний сад | [`garden-1440x900.png`](garden-1440x900.png) | [`garden-1280x720.png`](garden-1280x720.png) |
 | Диалог Фрая | [`dialogue-1440x900.png`](dialogue-1440x900.png) | [`dialogue-1280x720.png`](dialogue-1280x720.png) |
 | Тронный зал | [`throne-1440x900.png`](throne-1440x900.png) | [`throne-1280x720.png`](throne-1280x720.png) |
+| Зеркальная галерея | [`mirror-1440x900.png`](mirror-1440x900.png) | [`mirror-1280x720.png`](mirror-1280x720.png) |
+| Каминная | [`fireplace-1440x900.png`](fireplace-1440x900.png) | [`fireplace-1280x720.png`](fireplace-1280x720.png) |
 | Пятый reveal | [`final-reveal-1440x900.png`](final-reveal-1440x900.png) | [`final-reveal-1280x720.png`](final-reveal-1280x720.png) |
 | Финальное поздравление | [`finale-1440x900.png`](finale-1440x900.png) | [`finale-1280x720.png`](finale-1280x720.png) |
+
+## Закрытые находки Task 5
+
+| Finding | Status | Evidence |
+|---|---|---|
+| Collision vs raster | Closed | Ksyusha cannot enter hall consoles, garden beds, fireplace wall/furniture, mirror furniture, throne furniture, or south walls. |
+| Lower side doors | Closed | Existing painted openings accept center and edge clicks; no new threshold art was added. |
+| NPC placement | Closed | Jessie stands on open garden floor and Lena stands on the circular gallery rug. |
+| Gift alignment | Closed | Five 84×84 gift centers match the five round table pads. |
+| Character scale | Closed | All actors use the approved 1.30 global scale with stable foot anchors. |
+| Foreground panels | Closed | Only the south gate remains a foreground castle prop; Panda/Lena entrances are unobstructed. |
+| Quest regression | Closed | Five gifts open in a non-list order and the finale appears only after the fifth unique gift. |
 
 ## Сопоставление концепта и рендера
 

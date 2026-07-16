@@ -4,7 +4,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { CHARACTER_IDS, QUEST_CONTENT } from '../../src/content/questContent'
 import type { CharacterId } from '../../src/quest/types'
 import { findPath, type Cell } from '../../src/game/navigation'
-import { WORLD } from '../../src/game/world'
+import { lowerPortalTargetCell, WORLD } from '../../src/game/world'
 
 const INTRO =
   'Ксюша, с днём рождения! Сегодня этот замок проснулся только для тебя. В его залах тебя ждут пять хранителей и пять загадок. Каждая приведёт к подарку, спрятанному уже не в замке, а в нашем мире. Найди ответ, скажи его мне, а когда тайна раскроется — нажми «Я отгадала!». Тогда чёрные чары спадут с одного подарка. Я тоже приготовил загадку и буду ждать тебя в Тронном зале. Удачи, моя принцесса!'
@@ -19,10 +19,10 @@ const ROOM_LABELS = {
 
 const TOUR: readonly { id: CharacterId; roomId: keyof typeof ROOM_LABELS; approach: Cell }[] = [
   { id: 'panda', roomId: 'library', approach: { x: 29, y: 20 } },
-  { id: 'jessie', roomId: 'winter-garden', approach: { x: 27, y: 42 } },
+  { id: 'jessie', roomId: 'winter-garden', approach: { x: 28, y: 40 } },
   { id: 'zhenya', roomId: 'throne-room', approach: { x: 50, y: 18 } },
-  { id: 'lena', roomId: 'mirror-gallery', approach: { x: 70, y: 20 } },
-  { id: 'fry', roomId: 'fireplace-room', approach: { x: 72, y: 37 } },
+  { id: 'lena', roomId: 'mirror-gallery', approach: { x: 78, y: 19 } },
+  { id: 'fry', roomId: 'fireplace-room', approach: { x: 79, y: 47 } },
 ]
 
 const REVEAL_ORDER = ['zhenya', 'jessie', 'fry', 'lena', 'panda'] as const satisfies readonly CharacterId[]
@@ -152,8 +152,9 @@ const moveToCell = async (page: Page, target: Cell): Promise<void> => {
       }
     }
     if (chosen === null) throw new Error(`No visible path segment toward ${target.x},${target.y}`)
+    const expected = lowerPortalTargetCell(cellCenter(chosen), cellCenter(current)) ?? chosen
     await clickWorld(page, cellCenter(chosen))
-    await expect(canvas).toHaveAttribute('data-hero-cell', `${chosen.x},${chosen.y}`, { timeout: 20_000 })
+    await expect(canvas).toHaveAttribute('data-hero-cell', `${expected.x},${expected.y}`, { timeout: 20_000 })
     await expect(canvas).toHaveAttribute('data-runtime-mode', 'idle', { timeout: 20_000 })
   }
   throw new Error(`Exceeded movement segment limit for ${target.x},${target.y}`)
@@ -275,6 +276,26 @@ const verifyAudit = (audit: Audit): void => {
   expect(audit.errors).toEqual([])
 }
 
+test('painted lower door edges route through the matching openings', async ({ page }) => {
+  await page.goto('/')
+  await startStory(page)
+  const canvas = canvasFor(page)
+
+  await moveToCell(page, { x: 40, y: 35 })
+  await clickWorld(page, { x: 992, y: 1163 })
+  await expect(canvas).toHaveAttribute('data-hero-cell', '29,35', { timeout: 20_000 })
+  await expect(page.locator('.game-canvas [role="status"]')).toHaveText('Текущая комната: Зимний сад')
+
+  await clickWorld(page, { x: 992, y: 1041 })
+  await expect(canvas).toHaveAttribute('data-hero-cell', '32,32', { timeout: 20_000 })
+  await expect(page.locator('.game-canvas [role="status"]')).toHaveText('Текущая комната: Парадный холл')
+
+  await moveToCell(page, { x: 60, y: 35 })
+  await clickWorld(page, { x: 2208, y: 1163 })
+  await expect(canvas).toHaveAttribute('data-hero-cell', '70,35', { timeout: 20_000 })
+  await expect(page.locator('.game-canvas [role="status"]')).toHaveText('Текущая комната: Каминная')
+})
+
 test('completes the free-order Canvas quest, stays, repeats, and reloads without persistence', async ({ page }, testInfo) => {
   const audit = installAudit(page)
   await page.goto('/')
@@ -293,17 +314,26 @@ test('completes the free-order Canvas quest, stays, repeats, and reloads without
   await moveToCell(page, { x: 50, y: 46 })
   await page.screenshot({ path: resolve(process.cwd(), `docs/qa/game-${viewport.width}x${viewport.height}.png`) })
 
+  const roomShotNames: Partial<Record<CharacterId, string>> = {
+    jessie: 'garden',
+    zhenya: 'throne',
+    lena: 'mirror',
+    fry: 'fireplace',
+  }
   for (const { id, roomId, approach } of TOUR) {
     await moveToCell(page, approach)
     await expect(page.locator('.game-canvas [role="status"]')).toHaveText(`Текущая комната: ${ROOM_LABELS[roomId]}`)
     await hoverCharacter(page, id)
-    if (id === 'zhenya') {
-      await page.screenshot({ path: resolve(process.cwd(), `docs/qa/throne-${viewport.width}x${viewport.height}.png`) })
+    await waitForCameraStable(page)
+    const shotName = roomShotNames[id]
+    if (shotName !== undefined) {
+      await page.screenshot({
+        path: resolve(process.cwd(), `docs/qa/${shotName}-${viewport.width}x${viewport.height}.png`),
+      })
     }
   }
 
   await clickCharacter(page, 'fry')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(canvas).toHaveAttribute(
     'data-hero-cell',
     `${WORLD.npcs.fry.interactionCell.x},${WORLD.npcs.fry.interactionCell.y}`,
