@@ -50,6 +50,23 @@ describe('asset manifest contract', () => {
 
   it('locks all character and gift animation semantics', () => {
     const byId = Object.fromEntries(manifest.assets.map((asset) => [asset.id, asset]))
+    const drawGeometry = Object.fromEntries(
+      ['ksyusha', 'lena', 'zhenya', 'panda', 'fry', 'jessie', 'gifts'].map((id) => [
+        id,
+        { anchor: byId[id].anchor, drawSize: byId[id].drawSize },
+      ]),
+    )
+
+    expect(drawGeometry).toEqual({
+      ksyusha: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 101, height: 135 } },
+      lena: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 86, height: 114 } },
+      zhenya: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 86, height: 114 } },
+      panda: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 100, height: 114 } },
+      fry: { anchor: { x: 0.5, y: 0.9583333333, semantic: 'between-feet' }, drawSize: { width: 99, height: 99 } },
+      jessie: { anchor: { x: 0.5, y: 0.9583333333, semantic: 'between-feet' }, drawSize: { width: 99, height: 99 } },
+      gifts: { anchor: { x: 0.5, y: 0.5, semantic: 'center' }, drawSize: { width: 84, height: 84 } },
+    })
+
     expect(byId.ksyusha.rowSemantics).toEqual(['down', 'left', 'right', 'up'])
     expect(byId.ksyusha.columnSemantics).toEqual(['walk-0', 'walk-1', 'walk-2', 'walk-3', 'idle-0', 'idle-1'])
 
@@ -84,11 +101,14 @@ describe('asset manifest contract', () => {
     const flattened = props.frameIds.flat()
     expect(flattened).toHaveLength(16)
     expect(dynamic).toEqual(['hall-table'])
-    expect(foreground).toEqual(['foreground-wall-cap-west', 'foreground-wall-cap-east', 'closed-south-gate'])
-    expect(baked).toHaveLength(12)
-    expect(baked).toContain('interior-double-door')
+    expect(foreground).toEqual(['closed-south-gate'])
+    expect(baked).toHaveLength(14)
+    expect(baked).toEqual(expect.arrayContaining([
+      'foreground-wall-cap-west',
+      'foreground-wall-cap-east',
+      'interior-double-door',
+    ]))
     expect(new Set([...dynamic, ...foreground, ...baked])).toEqual(new Set(flattened))
-    expect([...dynamic, ...foreground, ...baked]).toHaveLength(flattened.length)
   })
 })
 

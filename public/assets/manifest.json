@@ -122,11 +122,7 @@
         ["foreground-wall-cap-west", "interior-double-door", "foreground-wall-cap-east", "closed-south-gate"]
       ],
       "dynamicPropFrameIds": ["hall-table"],
-      "foregroundOnlyFrameIds": [
-        "foreground-wall-cap-west",
-        "foreground-wall-cap-east",
-        "closed-south-gate"
-      ],
+      "foregroundOnlyFrameIds": ["closed-south-gate"],
       "bakedReferenceFrameIds": [
         "throne-pair",
         "library-cluster",
@@ -139,7 +135,9 @@
         "plant-cluster",
         "fountain",
         "candle-cluster",
-        "interior-double-door"
+        "foreground-wall-cap-west",
+        "interior-double-door",
+        "foreground-wall-cap-east"
       ],
       "anchor": { "x": 0.5, "y": 1, "semantic": "bottom-center" },
       "drawSize": { "width": 256, "height": 256 },
@@ -164,7 +162,7 @@
         ["up-walk-0", "up-walk-1", "up-walk-2", "up-walk-3", "up-idle-0", "up-idle-1"]
       ],
       "anchor": { "x": 0.5, "y": 0.96875, "semantic": "between-feet" },
-      "drawSize": { "width": 78, "height": 104 },
+      "drawSize": { "width": 101, "height": 135 },
       "alpha": true,
       "critical": true
     },
@@ -184,7 +182,7 @@
         ["talk-0", "talk-1", "talk-2", "talk-3"]
       ],
       "anchor": { "x": 0.5, "y": 0.96875, "semantic": "between-feet" },
-      "drawSize": { "width": 66, "height": 88 },
+      "drawSize": { "width": 86, "height": 114 },
       "alpha": true,
       "critical": true
     },
@@ -204,7 +202,7 @@
         ["talk-0", "talk-1", "talk-2", "talk-3"]
       ],
       "anchor": { "x": 0.5, "y": 0.9583333333, "semantic": "between-feet" },
-      "drawSize": { "width": 76, "height": 76 },
+      "drawSize": { "width": 99, "height": 99 },
       "alpha": true,
       "critical": true
     },
@@ -224,7 +222,7 @@
         ["talk-0", "talk-1", "talk-2", "talk-3"]
       ],
       "anchor": { "x": 0.5, "y": 0.9583333333, "semantic": "between-feet" },
-      "drawSize": { "width": 76, "height": 76 },
+      "drawSize": { "width": 99, "height": 99 },
       "alpha": true,
       "critical": true
     },
@@ -245,7 +243,7 @@
         ["north-walk-0", "north-walk-1", "north-walk-2", "north-walk-3"]
       ],
       "anchor": { "x": 0.5, "y": 0.96875, "semantic": "between-feet" },
-      "drawSize": { "width": 66, "height": 88 },
+      "drawSize": { "width": 86, "height": 114 },
       "alpha": true,
       "critical": true
     },
@@ -265,7 +263,7 @@
         ["talk-0", "talk-1", "talk-2", "talk-3"]
       ],
       "anchor": { "x": 0.5, "y": 0.96875, "semantic": "between-feet" },
-      "drawSize": { "width": 77, "height": 88 },
+      "drawSize": { "width": 100, "height": 114 },
       "alpha": true,
       "critical": true
     },
@@ -287,8 +285,8 @@
         ["jessie-enchanted", "jessie-colored", "jessie-open"],
         ["zhenya-enchanted", "zhenya-colored", "zhenya-open"]
       ],
-      "anchor": { "x": 0.5, "y": 0.953125, "semantic": "bottom-center" },
-      "drawSize": { "width": 96, "height": 96 },
+      "anchor": { "x": 0.5, "y": 0.5, "semantic": "center" },
+      "drawSize": { "width": 84, "height": 84 },
       "alpha": true,
       "critical": true
     },

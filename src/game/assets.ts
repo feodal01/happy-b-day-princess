@@ -207,11 +207,14 @@ const validatePropPolicy = (assets: readonly AssetDefinition[]): void => {
   const frames = props.frameIds.flat()
   const policy = [...dynamic, ...foreground, ...baked]
   assert(arraysEqual(dynamic, ['hall-table']), 'invalid dynamic prop policy')
+  assert(arraysEqual(foreground, ['closed-south-gate']), 'invalid foreground prop policy')
   assert(
-    arraysEqual(foreground, ['foreground-wall-cap-west', 'foreground-wall-cap-east', 'closed-south-gate']),
-    'invalid foreground prop policy',
+    baked.length === 14 &&
+      baked.includes('foreground-wall-cap-west') &&
+      baked.includes('foreground-wall-cap-east') &&
+      baked.includes('interior-double-door'),
+    'invalid baked prop policy',
   )
-  assert(baked.length === 12 && baked.includes('interior-double-door'), 'invalid baked prop policy')
   assert(policy.length === frames.length && new Set(policy).size === policy.length, 'overlapping prop policy')
   assert(policy.every((frameId) => frames.includes(frameId)) && frames.every((frameId) => policy.includes(frameId)), 'incomplete prop policy')
 }
