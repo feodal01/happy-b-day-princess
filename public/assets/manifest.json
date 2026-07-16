@@ -96,7 +96,7 @@
       "frameIds": [["complete-castle-floor"]],
       "anchor": { "x": 0, "y": 0, "semantic": "top-left" },
       "drawSize": { "width": 3200, "height": 2000 },
-      "alpha": true,
+      "alpha": false,
       "critical": true
     },
     {

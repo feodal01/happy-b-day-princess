@@ -33,6 +33,7 @@ describe('asset manifest contract', () => {
       src: '/assets/world/castle-base-cleaned.png',
       width: 3200,
       height: 2000,
+      alpha: false,
     })
 
     for (const asset of parsed.assets) {

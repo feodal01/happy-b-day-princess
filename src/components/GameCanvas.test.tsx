@@ -714,14 +714,14 @@ describe('renderGameFrame', () => {
     const plantCalls = drawImage.mock.calls.filter(
       ([image, sourceX, sourceY, sourceWidth, sourceHeight]) =>
         image === assets.images['castle-props'] &&
-        sourceX === 352 &&
-        sourceY === 528 &&
-        sourceWidth === 80 &&
-        sourceHeight === 128,
+        sourceX === 342 &&
+        sourceY === 650 &&
+        sourceWidth === 52 &&
+        sourceHeight === 84,
     )
     expect(plantCalls).toEqual([
-      [assets.images['castle-props'], 352, 528, 80, 128, 1352, 722, 80, 128],
-      [assets.images['castle-props'], 352, 528, 80, 128, 1768, 722, 80, 128],
+      [assets.images['castle-props'], 342, 650, 52, 84, 1366, 736, 52, 84],
+      [assets.images['castle-props'], 342, 650, 52, 84, 1782, 736, 52, 84],
     ])
     const firstActorIndex = drawImage.mock.calls.findIndex(([image]) => image === assets.images.panda)
     expect(drawImage.mock.calls.indexOf(plantCalls[0])).toBeLessThan(firstActorIndex)

@@ -239,19 +239,19 @@ describe('WORLD', () => {
         id: 'hall-throne-plant-west',
         assetFrameId: 'plant-cluster',
         visualMode: 'prop',
-        worldPosition: { x: 1392, y: 850 },
-        drawSize: { width: 80, height: 128 },
-        footprint: { x: 1352, y: 722, width: 80, height: 128 },
-        sourceRect: { x: 352, y: 528, width: 80, height: 128 },
+        worldPosition: { x: 1392, y: 820 },
+        drawSize: { width: 52, height: 84 },
+        footprint: { x: 1366, y: 736, width: 52, height: 84 },
+        sourceRect: { x: 342, y: 650, width: 52, height: 84 },
       },
       {
         id: 'hall-throne-plant-east',
         assetFrameId: 'plant-cluster',
         visualMode: 'prop',
-        worldPosition: { x: 1808, y: 850 },
-        drawSize: { width: 80, height: 128 },
-        footprint: { x: 1768, y: 722, width: 80, height: 128 },
-        sourceRect: { x: 352, y: 528, width: 80, height: 128 },
+        worldPosition: { x: 1808, y: 820 },
+        drawSize: { width: 52, height: 84 },
+        footprint: { x: 1782, y: 736, width: 52, height: 84 },
+        sourceRect: { x: 342, y: 650, width: 52, height: 84 },
       },
     ])
     expect(
@@ -260,11 +260,13 @@ describe('WORLD', () => {
         .map(({ id, footprint }) => ({ id, footprint })),
     ).toEqual(plants.map(({ id, footprint }) => ({ id, footprint })))
 
-    for (const key of ['42,22', '44,26', '55,22', '57,26']) {
+    for (const key of ['42,23', '44,25', '55,23', '57,25']) {
       expect(WORLD.grid.blocked.has(key), `throne plant ${key}`).toBe(true)
     }
-    for (let x = 47; x <= 52; x += 1) {
-      expect(WORLD.grid.blocked.has(`${x},22`), `central throne approach ${x},22`).toBe(false)
+    for (const y of [23, 24, 25]) {
+      for (let x = 47; x <= 52; x += 1) {
+        expect(WORLD.grid.blocked.has(`${x},${y}`), `central throne approach ${x},${y}`).toBe(false)
+      }
     }
 
     const centralRoute = findPath(WORLD.grid, { x: 50, y: 26 }, { x: 50, y: 18 })
@@ -272,13 +274,23 @@ describe('WORLD', () => {
     expect(centralRoute?.every(({ x }) => x >= 47 && x <= 52)).toBe(true)
   })
 
-  it('keeps the normal hero anchor north of the blocked south-gate crown', () => {
-    const crown = WORLD.collisionRegions.find(({ id }) => id === 'south-gate-crown')
-    expect(crown?.footprint).toEqual({ x: 1536, y: 1666, width: 128, height: 94 })
+  it('keeps the normal hero anchor north of a stepped south-gate crown', () => {
+    expect(
+      WORLD.collisionRegions
+        .filter(({ id }) => id.startsWith('south-gate-crown'))
+        .map(({ id, footprint }) => ({ id, footprint })),
+    ).toEqual([
+      { id: 'south-gate-crown-apex', footprint: { x: 1584, y: 1666, width: 32, height: 28 } },
+      { id: 'south-gate-crown-middle', footprint: { x: 1568, y: 1694, width: 64, height: 36 } },
+      { id: 'south-gate-crown-shoulder', footprint: { x: 1536, y: 1730, width: 128, height: 30 } },
+    ])
     expect(WORLD.grid.blocked.has('50,51')).toBe(false)
-    for (const key of ['50,52', '50,53', '50,54']) {
-      expect(WORLD.grid.blocked.has(key), `gate crown ${key}`).toBe(true)
+    for (const y of [52, 53]) {
+      for (const x of [49, 50]) expect(WORLD.grid.blocked.has(`${x},${y}`), `gate crown ${x},${y}`).toBe(true)
+      for (const x of [48, 51]) expect(WORLD.grid.blocked.has(`${x},${y}`), `gate floor ${x},${y}`).toBe(false)
     }
+    for (const x of [48, 49, 50, 51]) expect(WORLD.grid.blocked.has(`${x},54`), `gate crown ${x},54`).toBe(true)
+    for (const x of [47, 52]) expect(WORLD.grid.blocked.has(`${x},54`), `gate floor ${x},54`).toBe(false)
   })
 
   it('keeps the painted upper edge of the east lower door clear for an exact hall return', () => {
@@ -317,7 +329,7 @@ describe('WORLD', () => {
       )
       expect(object.anchor).toEqual(castleProps.anchor)
       if (object.id === 'hall-table') expect(object.drawSize).toEqual({ width: 440, height: 440 })
-      else if (object.id.startsWith('hall-throne-plant')) expect(object.drawSize).toEqual({ width: 80, height: 128 })
+      else if (object.id.startsWith('hall-throne-plant')) expect(object.drawSize).toEqual({ width: 52, height: 84 })
       else expect(object.drawSize).toEqual(castleProps.drawSize)
       expect(object.worldPosition).toEqual({
         x: object.footprint.x + object.footprint.width / 2,

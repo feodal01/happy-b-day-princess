@@ -106,6 +106,23 @@ describe('createGameRuntime movement', () => {
     expect(runtime.snapshot().path).toEqual([])
   })
 
+  it('uses the painted crown triangle for gate clicks instead of its stepped collision boxes', () => {
+    const insideTriangle = createGameRuntime()
+    expect(insideTriangle.requestFloorTarget({ x: 1536, y: 1748 })).toEqual({
+      accepted: false,
+      event: { type: 'GATE_CLICKED' },
+    })
+
+    const outsideTriangle = createGameRuntime()
+    const steppedOnlyPoint = { x: 1585, y: 1667 }
+    expect(outsideTriangle.requestFloorTarget(steppedOnlyPoint)).toEqual({
+      accepted: false,
+      event: { type: 'PATH_BLOCKED', worldPoint: steppedOnlyPoint },
+    })
+    const oldBroadCorner = createGameRuntime()
+    expect(oldBroadCorner.requestFloorTarget({ x: 1540, y: 1670 })).toEqual({ accepted: true })
+  })
+
   it('rejects floor and character requests while movement is locked', () => {
     const runtime = createGameRuntime()
     runtime.setMovementLocked(true)

@@ -4,7 +4,7 @@ import { frameSourceRect, type AssetId, type LoadedGameAssets } from './assets'
 import type { Anchor, Rect, Size, Vec2 } from './geometry'
 import { buildRenderCommands, sampleHeroFrame, sampleNpcFrame } from './renderModel'
 import type { GameRuntimeSnapshot } from './runtime'
-import { WORLD, type WorldObject } from './world'
+import { SOUTH_GATE_CROWN_TRIANGLE, WORLD, type WorldObject } from './world'
 
 export type GiftRenderState = 'enchanted' | 'revealing' | 'open'
 
@@ -58,10 +58,10 @@ export const SOUTH_GATE_RENDER_GEOMETRY = Object.freeze({
     liftDistance: 320,
   },
   portal: {
-    peak: { x: 1600, y: 1666 },
-    left: 1536,
-    right: 1664,
-    shoulderY: 1748,
+    peak: SOUTH_GATE_CROWN_TRIANGLE.peak,
+    left: SOUTH_GATE_CROWN_TRIANGLE.leftShoulder.x,
+    right: SOUTH_GATE_CROWN_TRIANGLE.rightShoulder.x,
+    shoulderY: SOUTH_GATE_CROWN_TRIANGLE.leftShoulder.y,
     bottom: 1972,
   },
 })

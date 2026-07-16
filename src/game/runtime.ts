@@ -3,7 +3,7 @@ import { updateFollowCamera } from './camera'
 import type { Vec2 } from './geometry'
 import { findPath, type Cell } from './navigation'
 import { sampleReveal, type HeroDirection, type RevealSample } from './renderModel'
-import { lowerPortalTargetCell, WORLD, type RoomId } from './world'
+import { lowerPortalTargetCell, SOUTH_GATE_CROWN_TRIANGLE, WORLD, type RoomId } from './world'
 
 export type RuntimeMode = 'idle' | 'moving' | 'intro-entry' | 'intro-exit' | 'reveal' | 'reveal-final'
 
@@ -117,6 +117,13 @@ const cellCenter = (cell: Cell): Vec2 => ({
 
 const pointInRect = (point: Vec2, rect: { x: number; y: number; width: number; height: number }): boolean =>
   point.x >= rect.x && point.x < rect.x + rect.width && point.y >= rect.y && point.y < rect.y + rect.height
+
+const pointInTriangle = (point: Vec2, first: Vec2, second: Vec2, third: Vec2): boolean => {
+  const signedArea = (edgeStart: Vec2, edgeEnd: Vec2): number =>
+    (point.x - edgeEnd.x) * (edgeStart.y - edgeEnd.y) - (edgeStart.x - edgeEnd.x) * (point.y - edgeEnd.y)
+  const areas = [signedArea(first, second), signedArea(second, third), signedArea(third, first)]
+  return !(areas.some((area) => area < 0) && areas.some((area) => area > 0))
+}
 
 const roomForPoint = (point: Vec2): RoomId => {
   for (const [roomId, bounds] of Object.entries(WORLD.rooms) as [RoomId, (typeof WORLD.rooms)[RoomId]][]) {
@@ -419,10 +426,10 @@ export const createGameRuntime = ({ viewport: initialViewport = DEFAULT_VIEWPORT
   const requestFloorTarget = (worldPoint: Vec2): RuntimeRequestResult => {
     if (movementLocked) return { accepted: false }
     const gate = WORLD.objects.find(({ id }) => id === 'closed-south-gate')
-    const gateCrown = WORLD.collisionRegions.find(({ id }) => id === 'south-gate-crown')
+    const crown = SOUTH_GATE_CROWN_TRIANGLE
     if (
       (gate !== undefined && pointInRect(worldPoint, gate.footprint)) ||
-      (gateCrown !== undefined && pointInRect(worldPoint, gateCrown.footprint))
+      pointInTriangle(worldPoint, crown.peak, crown.leftShoulder, crown.rightShoulder)
     ) {
       return { accepted: false, event: { type: 'GATE_CLICKED' } }
     }

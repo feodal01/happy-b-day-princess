@@ -81,6 +81,11 @@ export interface CollisionRegion {
 }
 
 export const HERO_FOOT_BOX = { halfWidth: 8, top: 6, bottom: 4 } as const
+export const SOUTH_GATE_CROWN_TRIANGLE = Object.freeze({
+  peak: { x: 1600, y: 1666 },
+  leftShoulder: { x: 1536, y: 1748 },
+  rightShoulder: { x: 1664, y: 1748 },
+})
 
 export interface NpcDefinition {
   characterId: CharacterId
@@ -166,8 +171,8 @@ const PORTALS = [
 
 const FRAME_ANCHOR = { x: 0.5, y: 1, semantic: 'bottom-center' } as const
 const FRAME_DRAW_SIZE = { width: 256, height: 256 } as const
-const THRONE_PLANT_SOURCE_RECT = { x: 352, y: 528, width: 80, height: 128 } as const
-const THRONE_PLANT_DRAW_SIZE = { width: 80, height: 128 } as const
+const THRONE_PLANT_SOURCE_RECT = { x: 342, y: 650, width: 52, height: 84 } as const
+const THRONE_PLANT_DRAW_SIZE = { width: 52, height: 84 } as const
 
 const worldObject = (
   id: string,
@@ -216,8 +221,8 @@ const thronePlantObject = (id: string, worldPosition: Vec2): WorldObject => ({
 })
 
 const THRONE_PLANTS = [
-  thronePlantObject('hall-throne-plant-west', { x: 1392, y: 850 }),
-  thronePlantObject('hall-throne-plant-east', { x: 1808, y: 850 }),
+  thronePlantObject('hall-throne-plant-west', { x: 1392, y: 820 }),
+  thronePlantObject('hall-throne-plant-east', { x: 1808, y: 820 }),
 ] as const satisfies readonly WorldObject[]
 
 const OBJECTS = [
@@ -235,7 +240,9 @@ const COLLISION_REGIONS = [
   { id: 'hall-console-east', roomId: 'grand-hall', footprint: { x: 2016, y: 802, width: 132, height: 278 } },
   { id: 'hall-south-topiary-west', roomId: 'grand-hall', footprint: { x: 1036, y: 1294, width: 120, height: 294 } },
   { id: 'hall-south-topiary-east', roomId: 'grand-hall', footprint: { x: 2044, y: 1294, width: 120, height: 294 } },
-  { id: 'south-gate-crown', roomId: 'grand-hall', footprint: { x: 1536, y: 1666, width: 128, height: 94 } },
+  { id: 'south-gate-crown-apex', roomId: 'grand-hall', footprint: { x: 1584, y: 1666, width: 32, height: 28 } },
+  { id: 'south-gate-crown-middle', roomId: 'grand-hall', footprint: { x: 1568, y: 1694, width: 64, height: 36 } },
+  { id: 'south-gate-crown-shoulder', roomId: 'grand-hall', footprint: { x: 1536, y: 1730, width: 128, height: 30 } },
 
   { id: 'library-bookshelf', roomId: 'library', footprint: { x: 96, y: 96, width: 864, height: 320 } },
   { id: 'library-ladder', roomId: 'library', footprint: { x: 96, y: 192, width: 160, height: 320 } },
