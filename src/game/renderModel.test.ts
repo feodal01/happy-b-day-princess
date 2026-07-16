@@ -7,6 +7,7 @@ import {
   sampleNpcFrame,
   sampleReveal,
 } from './renderModel'
+import { WORLD } from './world'
 
 describe('buildRenderList', () => {
   it('locks the approved literal golden hover color', () => {
@@ -25,6 +26,13 @@ describe('buildRenderList', () => {
         { id: 'fry', layer: 'actor', bottomY: 700 },
       ]),
     ).toEqual(['castle-base', 'hall-table', 'fry', 'ksyusha', 'closed-south-gate', 'spark'])
+  })
+
+  it('keeps the unwanted wall panels out of the production render list', () => {
+    expect(buildRenderList([
+      { id: 'castle-base', layer: 'background', bottomY: 0 },
+      ...WORLD.objects.map(({ id, visualMode, worldPosition }) => ({ id, visualMode, bottomY: worldPosition.y })),
+    ])).toEqual(['castle-base', 'hall-table', 'closed-south-gate'])
   })
 
   it('carries the exact approved glow only on a hovered character command', () => {

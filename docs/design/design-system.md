@@ -31,12 +31,6 @@ Interaction-only accent: hover glow `#f3ce78`.
 | Throne portal | `door-throne: y=620, x=1490–1710` |
 | Source-to-world art scale | `2` |
 | Raster scaling | `image-rendering: pixelated` |
-| Hero draw height | `104px` |
-| Lena draw height | `88px` |
-| Zhenya draw height | `88px` |
-| Panda draw height | `88px` |
-| Fry draw height | `76px` |
-| Jessie draw height | `76px` |
 | Dialogue height | `38vh` |
 | Wood-panel border | `8px` |
 | Button minimum height | `48px` |
@@ -51,12 +45,12 @@ The minimum supported viewport is `1280 × 720`; the reference viewport is `1440
 - `public/assets/manifest.json` is the source of truth for dimensions, grid geometry, frame names, anchors, and draw sizes.
 - `world.geometry.doors` in the manifest is the source of truth for all five portal IDs, connected rooms, orientation, wall coordinate, and exact `from`/`to` spans.
 - Source rectangles are always derived as `x = column × frame.width`, `y = row × frame.height`; hard-coded ad hoc rectangles are forbidden.
-- Character anchors are normalized to the point between the feet. Character frames in a sheet share one scale and a stable bottom anchor.
+- Character draw sizes are Ksyusha `101×135`, Lena/Zhenya `86×114`, Panda `100×114`, and Fry/Jessie `99×99`; all preserve their between-feet anchors.
+- Gifts draw at `84×84` from a center anchor and their positions are the measured centers of the five table pads.
+- `WORLD.objects` contains only the rendered hall table and closed south gate. Raster-aligned collision regions independently describe baked furniture and foliage.
+- The closed south gate is the only foreground castle-prop frame used at runtime. The wall-cap frames remain atlas references and are never instantiated.
 - Keyed atlases are RGBA PNGs with transparent corners. Opaque world and title images are RGB PNGs.
 - The base and title images use deterministic center crops and nearest-neighbor scaling. Sprite sheets use nearest-neighbor fitting within each declared cell.
-- The castle is a continuous floor. The static collision grid, object footprints, and foreground masks are separate from the artwork.
-- The sixteen `castle-props` frames are partitioned exhaustively and without overlap: `dynamicPropFrameIds` is only `hall-table`; `foregroundOnlyFrameIds` is `foreground-wall-cap-west`, `foreground-wall-cap-east`, and `closed-south-gate`; `bakedReferenceFrameIds` is the other twelve frames, including `interior-double-door`.
-- Every world object requires `visualMode: baked | prop | foreground`, `assetFrameId`, `worldPosition`, `anchor`, `drawSize`, `footprint`, and `depthPolicy`. Baked objects never emit draw commands, dynamic props draw before actors, and foreground objects draw after actors.
 
 ## Code-native UI
 

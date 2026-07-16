@@ -291,6 +291,22 @@ describe('GameCanvas quest synchronization', () => {
     expect(callbacks.onCharacterReached).toHaveBeenCalledWith('fry')
   })
 
+  it('sizes the hovered Lena hotspot from the enlarged manifest geometry', () => {
+    const runtimeSnapshot = snapshot({ cameraScale: 0.8 })
+    const fake = fakeRuntime(runtimeSnapshot)
+    render(
+      <GameCanvas {...propsFor(stateFor({ phase: 'explore' }))} runtimeFactory={() => fake.runtime} reducedMotion={false} />,
+    )
+
+    const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
+    const lenaHotspot = screen.getByRole('button', { name: 'Поговорить с Леной' })
+    act(() => lenaHotspot.focus())
+
+    expect(canvas).toHaveAttribute('data-hovered-character', 'lena')
+    expect(lenaHotspot.style.width).toBe(`${(86 + 36) * runtimeSnapshot.cameraScale}px`)
+    expect(lenaHotspot.style.height).toBe(`${(114 + 30) * runtimeSnapshot.cameraScale}px`)
+  })
+
   it('keeps transparent hotspots keyboard-only so Canvas owns the primary pointer flow', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/styles/game.css'), 'utf8')
     expect(css).toMatch(/\.game-canvas__hotspot\s*\{[^}]*pointer-events:\s*none/s)
@@ -750,6 +766,30 @@ describe('renderGameFrame', () => {
     expect(firstForegroundIndex).toBeGreaterThan(firstActorIndex)
   })
 
+  it('depth-sorts center-anchored gifts by their rendered bottom edge', () => {
+    const { context, drawImage } = recordingCanvasContext()
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+    const baseSnapshot = runtime.snapshot()
+    const runtimeSnapshot = {
+      ...baseSnapshot,
+      npcs: {
+        ...baseSnapshot.npcs,
+        fry: { ...baseSnapshot.npcs.fry, position: { x: baseSnapshot.npcs.fry.position.x, y: 1250 } },
+      },
+    }
+
+    renderGameFrame(context, assets, runtimeSnapshot, stateFor({ phase: 'explore' }), {
+      hoveredCharacterId: null,
+      devicePixelRatio: 1,
+    })
+
+    const fryIndex = drawImage.mock.calls.findIndex(([image]) => image === assets.images.fry)
+    const giftsBeforeFry = drawImage.mock.calls
+      .slice(0, fryIndex)
+      .filter(([image]) => image === assets.images.gifts)
+    expect(giftsBeforeFry).toHaveLength(3)
+  })
+
   it('fades the enchanted shell over the colored gift during the burst stage', () => {
     const { context, drawImage } = recordingCanvasContext()
     const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
@@ -769,7 +809,7 @@ describe('renderGameFrame', () => {
     expect(drawImage.mock.calls.filter(([image]) => image === assets.images.gifts)).toHaveLength(6)
   })
 
-  it('renders every hovered NPC with the literal golden glow and exact content name plaque', () => {
+  it('renders every hovered NPC with the literal golden glow and a geometry-driven name plaque', () => {
     for (const id of Object.keys(QUEST_CONTENT) as CharacterId[]) {
       const { context } = recordingCanvasContext()
       const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
@@ -784,7 +824,7 @@ describe('renderGameFrame', () => {
       expect(fillText, id).toHaveBeenCalledWith(
         QUEST_CONTENT[id].name,
         runtimeSnapshot.npcs[id].position.x,
-        expect.any(Number),
+        runtimeSnapshot.npcs[id].position.y - assets.definitions[id].drawSize.height - 21,
       )
     }
   })

@@ -214,15 +214,17 @@ const frameForGift = (state: QuestState, runtime: GameRuntimeSnapshot, id: Chara
 
 const drawHoverPlaque = (
   context: CanvasRenderingContext2D,
+  assets: LoadedGameAssets,
   runtime: GameRuntimeSnapshot,
   hoveredCharacterId: CharacterId | null,
 ): void => {
   if (hoveredCharacterId === null) return
   const actor = runtime.npcs[hoveredCharacterId]
+  const actorHeight = assets.definitions[hoveredCharacterId].drawSize.height
   const label = QUEST_CONTENT[hoveredCharacterId].name
   const width = Math.max(92, label.length * 15 + 28)
   const x = actor.position.x - width / 2
-  const y = actor.position.y - 126
+  const y = actor.position.y - actorHeight - 38
   context.save()
   context.fillStyle = '#6f3f38'
   context.fillRect(x, y, width, 34)
@@ -386,7 +388,11 @@ export const renderGameFrame = (
     ...WORLD.objects.map(({ id, visualMode, worldPosition }) => ({ id, visualMode, bottomY: worldPosition.y })),
     ...CHARACTER_IDS.map((id) => ({ id, layer: 'actor' as const, bottomY: runtime.npcs[id].position.y, hovered: id === hoveredCharacterId })),
     { id: 'ksyusha', layer: 'actor' as const, bottomY: runtime.hero.position.y },
-    ...CHARACTER_IDS.map((id) => ({ id: `gift-${id}`, layer: 'actor' as const, bottomY: WORLD.gifts[id].position.y })),
+    ...CHARACTER_IDS.map((id) => ({
+      id: `gift-${id}`,
+      layer: 'actor' as const,
+      bottomY: WORLD.gifts[id].position.y + assets.definitions.gifts.drawSize.height / 2,
+    })),
   ]
   const objectsById = new Map(WORLD.objects.map((object) => [object.id, object]))
 
@@ -447,6 +453,6 @@ export const renderGameFrame = (
     }
   }
 
-  drawHoverPlaque(context, runtime, hoveredCharacterId)
+  drawHoverPlaque(context, assets, runtime, hoveredCharacterId)
   drawRevealEffects(context, assets, runtime, state)
 }
