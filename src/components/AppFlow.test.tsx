@@ -32,6 +32,7 @@ const TestGameSurface = (props: GameSurfaceProps) => {
     onIntroEntryFinished,
     onIntroFinished,
     onCharacterReached,
+    onGiftClicked,
     onRevealFinished,
     onGateClicked,
     onPathBlocked,
@@ -65,6 +66,12 @@ const TestGameSurface = (props: GameSurfaceProps) => {
           </button>
           <button type="button" onClick={() => onCharacterReached('zhenya')}>
             Поговорить с Женей
+          </button>
+          <button type="button" onClick={() => onGiftClicked('fry')}>
+            Осмотреть подарок Фрая
+          </button>
+          <button type="button" onClick={() => onGiftClicked('panda')}>
+            Осмотреть подарок Панды
           </button>
           <button type="button" onClick={onGateClicked}>
             Проверить ворота
@@ -103,6 +110,7 @@ const completeReveal = async (
   user: ReturnType<typeof userEvent.setup>,
   talkLabel: string,
   characterId: CharacterId,
+  closeGiftInfo = true,
 ): Promise<void> => {
   await user.click(screen.getByRole('button', { name: talkLabel }))
   const riddle = screen.getByRole('dialog')
@@ -112,19 +120,39 @@ const completeReveal = async (
   fireEvent.click(success)
   expect(success).toHaveTextContent(QUEST_CONTENT[characterId].successText)
   expect(screen.getByTestId('surface-phase')).toHaveTextContent('success')
+  await user.click(screen.getByRole('button', { name: 'Раскрыть подарок' }))
   await user.click(await screen.findByRole('button', { name: 'Завершить раскрытие' }))
+  const giftInfo = screen.getByRole('dialog', { name: 'Тайна раскрыта!' })
+  expect(giftInfo).toHaveTextContent(QUEST_CONTENT[characterId].giftLabel)
+  if (closeGiftInfo) await user.click(screen.getByRole('button', { name: 'Продолжить' }))
 }
 
 const completeAllReveals = async (user: ReturnType<typeof userEvent.setup>): Promise<void> => {
-  for (const [label, id] of [
+  const quests = [
     ['Поговорить с Женей', 'zhenya'],
     ['Поговорить с Джесси', 'jessie'],
     ['Поговорить с Фраем', 'fry'],
     ['Поговорить с Леной', 'lena'],
     ['Поговорить с Пандой', 'panda'],
-  ] as const) {
-    await completeReveal(user, label, id)
+  ] as const
+  for (const [index, [label, id]] of quests.entries()) {
+    await completeReveal(user, label, id, index < quests.length - 1)
   }
+  expect(screen.getByTestId('surface-phase')).toHaveTextContent('gift-info')
+  expect(screen.queryByRole('dialog', { name: 'Ксюша, с днём рождения, моя принцесса!' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Продолжить' }))
+}
+
+const reopenGift = async (
+  user: ReturnType<typeof userEvent.setup>,
+  inspectionLabel: string,
+  characterId: CharacterId,
+): Promise<void> => {
+  await user.click(screen.getByRole('button', { name: inspectionLabel }))
+  const info = screen.getByRole('dialog', { name: 'Тайна раскрыта!' })
+  expect(info).toHaveTextContent(QUEST_CONTENT[characterId].giftLabel)
+  expect(screen.getByRole('button', { name: 'Продолжить' })).toHaveFocus()
+  await user.click(screen.getByRole('button', { name: 'Продолжить' }))
 }
 
 beforeEach(() => {
@@ -181,19 +209,22 @@ describe('DialoguePanel typewriter', () => {
     expect(ornaments?.querySelectorAll('.dialogue-panel__small-star')).toHaveLength(2)
   })
 
-  it('signals the success boundary exactly once even after repeated clicks and timers', () => {
+  it('keeps success readable until its explicit reveal action is clicked', () => {
     vi.useFakeTimers()
-    const onTextComplete = vi.fn()
-    render(<DialoguePanel mode="success" speakerName="Фрай" text="Готово" onTextComplete={onTextComplete} />)
+    const onReveal = vi.fn()
+    render(<DialoguePanel mode="success" speakerName="Фрай" text="Готово" onReveal={onReveal} />)
     const panel = screen.getByRole('dialog')
 
     fireEvent.click(panel)
     fireEvent.click(panel)
-    act(() => vi.advanceTimersByTime(TYPEWRITER_STEP_MS * 20))
+    act(() => vi.advanceTimersByTime(60_000))
     fireEvent.click(panel)
-    act(() => vi.advanceTimersByTime(TYPEWRITER_STEP_MS * 20))
 
-    expect(onTextComplete).toHaveBeenCalledOnce()
+    expect(panel).toBeVisible()
+    expect(onReveal).not.toHaveBeenCalled()
+    const reveal = screen.getByRole('button', { name: 'Раскрыть подарок' })
+    fireEvent.click(reveal)
+    expect(onReveal).toHaveBeenCalledOnce()
   })
 
   it('moves focus into an ordinary dialogue and restores the prior control on close', () => {
@@ -407,6 +438,27 @@ describe('App quest flow', () => {
     expect(screen.getByText('Раскрыто тайн: 0 из 5')).toBeVisible()
   })
 
+  it('keeps a locked gift inspection open without changing progress and closes it through Escape', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App GameSurface={TestGameSurface} loadAssets={immediatelyLoaded} />)
+    await startAndFinishIntro(user)
+
+    await user.click(screen.getByRole('button', { name: 'Осмотреть подарок Фрая' }))
+    const info = screen.getByRole('dialog', { name: 'Подарок ещё под чарами' })
+    expect(info).toHaveTextContent('Сначала отгадай загадку его хранителя — тогда чары спадут.')
+    expect(screen.getByText('Раскрыто тайн: 0 из 5')).toBeVisible()
+    expect(screen.getByTestId('surface-phase')).toHaveTextContent('gift-info')
+    expect(document.querySelector('.game-world-layer')).toHaveAttribute('inert')
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(info).toBeVisible()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByTestId('surface-phase')).toHaveTextContent('explore')
+    expect(screen.getByText('Раскрыто тайн: 0 из 5')).toBeVisible()
+  })
+
   it('forbids Escape in intro, success, reveal, and finale but closes a completed dialogue', async () => {
     const user = userEvent.setup()
     render(<App GameSurface={TestGameSurface} loadAssets={immediatelyLoaded} />)
@@ -428,10 +480,16 @@ describe('App quest flow', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.getByRole('dialog')).toHaveTextContent(QUEST_CONTENT.fry.successText)
     fireEvent.click(screen.getByRole('dialog'))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.getByRole('dialog')).toHaveTextContent(QUEST_CONTENT.fry.successText)
+    await user.click(screen.getByRole('button', { name: 'Раскрыть подарок' }))
     const revealFinish = await screen.findByRole('button', { name: 'Завершить раскрытие' })
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(revealFinish).toBeVisible()
     await user.click(revealFinish)
+    expect(screen.getByRole('dialog', { name: 'Тайна раскрыта!' })).toHaveTextContent(QUEST_CONTENT.fry.giftLabel)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Поговорить с Фраем' }))
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -464,6 +522,8 @@ describe('App quest flow', () => {
     expect(success).toHaveTextContent(QUEST_CONTENT.jessie.successText)
     expect(screen.getByTestId('surface-phase')).toHaveTextContent('success')
     expect(screen.queryByRole('button', { name: 'Завершить раскрытие' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Раскрыть подарок' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Раскрыть подарок' }))
     expect(await screen.findByRole('button', { name: 'Завершить раскрытие' })).toBeVisible()
   })
 
@@ -503,6 +563,10 @@ describe('App quest flow', () => {
     await user.click(screen.getByRole('button', { name: 'Остаться в замке' }))
     expect(screen.getByText('Раскрыто тайн: 5 из 5')).toBeVisible()
     expect(screen.getByTestId('surface-phase')).toHaveTextContent('completed')
+
+    await reopenGift(user, 'Осмотреть подарок Панды', 'panda')
+    expect(screen.getByTestId('surface-phase')).toHaveTextContent('completed')
+    expect(screen.getByText('Раскрыто тайн: 5 из 5')).toBeVisible()
   })
 
   it('restarts from the finale to a fresh title and zero-progress story', async () => {

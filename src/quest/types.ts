@@ -1,5 +1,14 @@
 export type CharacterId = 'fry' | 'panda' | 'lena' | 'jessie' | 'zhenya'
-export type QuestPhase = 'title' | 'intro' | 'explore' | 'dialogue' | 'success' | 'reveal' | 'finale' | 'completed'
+export type QuestPhase =
+  | 'title'
+  | 'intro'
+  | 'explore'
+  | 'dialogue'
+  | 'success'
+  | 'reveal'
+  | 'gift-info'
+  | 'finale'
+  | 'completed'
 
 export interface QuestState {
   phase: QuestPhase
@@ -8,6 +17,8 @@ export interface QuestState {
   activeCharacterId: CharacterId | null
   pendingRevealId: CharacterId | null
   dialogueReturnPhase: 'explore' | 'completed' | null
+  giftInfoId: CharacterId | null
+  giftInfoReturnPhase: 'explore' | 'completed' | 'finale' | null
 }
 
 export type QuestAction =
@@ -20,5 +31,7 @@ export type QuestAction =
   | { type: 'CONFIRM_RIDDLE' }
   | { type: 'BEGIN_REVEAL'; characterId: CharacterId }
   | { type: 'COMPLETE_REVEAL'; characterId: CharacterId }
+  | { type: 'OPEN_GIFT_INFO'; characterId: CharacterId }
+  | { type: 'CLOSE_GIFT_INFO' }
   | { type: 'CLOSE_FINALE' }
   | { type: 'RESTART' }

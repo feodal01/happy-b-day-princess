@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { QUEST_CONTENT } from '../content/questContent'
+import { CHARACTER_IDS, QUEST_CONTENT } from '../content/questContent'
 import { validateAssetManifest, type AssetId, type LoadedGameAssets } from '../game/assets'
 import { CASTLE_LIGHT_TARGETS, renderGameFrame } from '../game/renderer'
 import { sampleReveal } from '../game/renderModel'
@@ -73,6 +73,7 @@ const callbacks = {
   onIntroEntryFinished: vi.fn(),
   onIntroFinished: vi.fn(),
   onCharacterReached: vi.fn(),
+  onGiftClicked: vi.fn(),
   onRevealFinished: vi.fn(),
   onGateClicked: vi.fn(),
   onPathBlocked: vi.fn(),
@@ -456,6 +457,81 @@ describe('GameCanvas quest synchronization', () => {
     fireEvent.click(canvas, { clientX: 1600, clientY: 1900 })
     expect(fake.runtime.requestFloorTarget).toHaveBeenCalledWith({ x: 1600, y: 1900 })
     expect(callbacks.onGateClicked).toHaveBeenCalledOnce()
+  })
+
+  it('routes Canvas clicks by NPC, then exact 84px gift footprint, then floor priority', () => {
+    const raf = installRafHarness()
+    const gift = WORLD.gifts.fry.position
+    const overlappingSnapshot = snapshot({
+      camera: { x: 0, y: 0 },
+      viewport: { x: 3200, y: 2000 },
+      npcs: {
+        ...snapshot().npcs,
+        fry: { ...snapshot().npcs.fry, position: { ...gift } },
+      },
+    })
+    const fake = fakeRuntime(overlappingSnapshot)
+    render(
+      <GameCanvas {...propsFor(stateFor({ phase: 'explore' }))} runtimeFactory={() => fake.runtime} reducedMotion={false} />,
+    )
+    const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 3200,
+      bottom: 2000,
+      width: 3200,
+      height: 2000,
+      toJSON: () => ({}),
+    })
+
+    fireEvent.click(canvas, { clientX: gift.x, clientY: gift.y })
+    expect(fake.runtime.requestCharacterInteraction).toHaveBeenCalledWith('fry')
+    expect(callbacks.onGiftClicked).not.toHaveBeenCalled()
+    expect(fake.runtime.requestFloorTarget).not.toHaveBeenCalled()
+
+    fake.setSnapshot(snapshot({ camera: { x: 0, y: 0 }, viewport: { x: 3200, y: 2000 } }))
+    act(() => raf.flush(0))
+    fireEvent.click(canvas, { clientX: gift.x + 42, clientY: gift.y - 42 })
+    expect(callbacks.onGiftClicked).toHaveBeenCalledWith('fry')
+    expect(fake.runtime.requestFloorTarget).not.toHaveBeenCalled()
+
+    fireEvent.click(canvas, { clientX: gift.x + 43, clientY: gift.y - 43 })
+    expect(fake.runtime.requestFloorTarget).toHaveBeenCalledWith({ x: gift.x + 43, y: gift.y - 43 })
+  })
+
+  it('exposes five camera-positioned non-spoiler gift hotspots only during movement phases', () => {
+    installRafHarness()
+    const fake = fakeRuntime(snapshot({ camera: { x: 960, y: 1280 }, cameraScale: 1 }))
+    const view = render(
+      <GameCanvas {...propsFor(stateFor({ phase: 'explore' }))} runtimeFactory={() => fake.runtime} reducedMotion={false} />,
+    )
+
+    const giftHotspots = CHARACTER_IDS.map((id) =>
+      screen.getByRole('button', { name: `Осмотреть подарок хранителя: ${QUEST_CONTENT[id].name}` }),
+    )
+    expect(giftHotspots).toHaveLength(5)
+    const fryGift = giftHotspots[0]
+    expect(fryGift).toHaveStyle({
+      left: `${WORLD.gifts.fry.position.x - 960}px`,
+      top: `${WORLD.gifts.fry.position.y - 1280}px`,
+      width: '84px',
+      height: '84px',
+    })
+    fireEvent.click(fryGift)
+    expect(callbacks.onGiftClicked).toHaveBeenCalledWith('fry')
+    expect(fake.runtime.requestFloorTarget).not.toHaveBeenCalled()
+
+    view.rerender(
+      <GameCanvas
+        {...propsFor(stateFor({ phase: 'gift-info', giftInfoId: 'fry', giftInfoReturnPhase: 'explore' }))}
+        runtimeFactory={() => fake.runtime}
+        reducedMotion={false}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Осмотреть подарок хранителя: Фрай' })).not.toBeInTheDocument()
   })
 
   it('converts Canvas pointer coordinates through the entry camera zoom', () => {

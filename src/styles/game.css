@@ -417,6 +417,58 @@
   justify-content: center;
 }
 
+.gift-info-backdrop {
+  position: fixed;
+  z-index: 45;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background: rgba(47, 31, 42, 0.46);
+}
+
+.gift-info {
+  position: relative;
+  width: min(660px, calc(100vw - 56px));
+  padding: clamp(30px, 4.5vh, 48px) clamp(30px, 5vw, 64px);
+  color: var(--ink);
+  border: 8px solid var(--wood-mid);
+  outline: 4px solid var(--gold);
+  background: var(--cream);
+  box-shadow:
+    inset 0 0 0 5px var(--wood-deep),
+    inset 0 0 30px rgba(154, 92, 82, 0.28),
+    0 22px 70px var(--shadow-deep);
+  text-align: center;
+}
+
+.gift-info__stars {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--gold);
+  font-size: clamp(24px, 3vw, 36px);
+  letter-spacing: 0.35em;
+}
+
+.gift-info h2 {
+  margin: 0 0 18px;
+  color: var(--wood-deep);
+  font-size: clamp(28px, 3vw, 42px);
+  line-height: 1.15;
+}
+
+.gift-info p {
+  margin: 0 auto 28px;
+  max-width: 540px;
+  font-size: clamp(18px, 1.7vw, 24px);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.gift-info strong {
+  color: var(--rose-deep);
+}
+
 .modal-backdrop {
   position: fixed;
   z-index: 50;

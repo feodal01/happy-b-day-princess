@@ -21,6 +21,7 @@ export interface GameSurfaceProps {
   onIntroEntryFinished: () => void
   onIntroFinished: () => void
   onCharacterReached: (characterId: CharacterId) => void
+  onGiftClicked: (characterId: CharacterId) => void
   onRevealFinished: (characterId: CharacterId) => void
   onGateClicked: () => void
   onPathBlocked: (notice: PathBlockedNotice) => void
@@ -83,6 +84,25 @@ const characterAtPoint = (snapshot: GameRuntimeSnapshot, assets: LoadedGameAsset
   return null
 }
 
+const GIFT_HIT_SIZE = 84
+
+const giftAtPoint = (point: Vec2): CharacterId | null => {
+  const halfSize = GIFT_HIT_SIZE / 2
+  for (let index = CHARACTER_IDS.length - 1; index >= 0; index -= 1) {
+    const id = CHARACTER_IDS[index]
+    const gift = WORLD.gifts[id].position
+    if (
+      point.x >= gift.x - halfSize &&
+      point.x <= gift.x + halfSize &&
+      point.y >= gift.y - halfSize &&
+      point.y <= gift.y + halfSize
+    ) {
+      return id
+    }
+  }
+  return null
+}
+
 const pointerWorldPoint = (
   event: MouseEvent<HTMLCanvasElement> | PointerEvent<HTMLCanvasElement>,
   canvas: HTMLCanvasElement,
@@ -117,6 +137,7 @@ export const GameCanvas = ({
   onIntroEntryFinished,
   onIntroFinished,
   onCharacterReached,
+  onGiftClicked,
   onRevealFinished,
   onGateClicked,
   onPathBlocked,
@@ -131,6 +152,7 @@ export const GameCanvas = ({
   const wrapperRef = useRef<HTMLDivElement>(null)
   const statusRef = useRef<HTMLDivElement>(null)
   const hotspotRefs = useRef<Partial<Record<CharacterId, HTMLButtonElement>>>({})
+  const giftHotspotRefs = useRef<Partial<Record<CharacterId, HTMLButtonElement>>>({})
   const stateRef = useRef(state)
   const hoveredCharacterRef = useRef<CharacterId | null>(null)
   const latestSnapshotRef = useRef(runtime.snapshot())
@@ -245,6 +267,15 @@ export const GameCanvas = ({
       hotspot.style.width = `${(definition.drawSize.width + 36) * worldScaleX}px`
       hotspot.style.height = `${(definition.drawSize.height + 30) * worldScaleY}px`
       hotspot.hidden = snapshot.movementLocked
+
+      const giftHotspot = giftHotspotRefs.current[id]
+      if (giftHotspot === undefined) continue
+      const gift = WORLD.gifts[id].position
+      giftHotspot.style.left = `${(gift.x - snapshot.camera.x) * worldScaleX}px`
+      giftHotspot.style.top = `${(gift.y - snapshot.camera.y) * worldScaleY}px`
+      giftHotspot.style.width = `${GIFT_HIT_SIZE * worldScaleX}px`
+      giftHotspot.style.height = `${GIFT_HIT_SIZE * worldScaleY}px`
+      giftHotspot.hidden = snapshot.movementLocked
     }
   }, [assets])
 
@@ -310,6 +341,7 @@ export const GameCanvas = ({
       case 'dialogue':
       case 'success':
       case 'finale':
+      case 'gift-info':
         clearHotspotFocusAndHover()
         runtime.setMovementLocked(true)
         break
@@ -365,11 +397,17 @@ export const GameCanvas = ({
       const characterId = characterAtPoint(latestSnapshotRef.current, assets, point)
       if (characterId !== null) {
         handleRequestResult(runtime.requestCharacterInteraction(characterId))
-      } else {
-        handleRequestResult(runtime.requestFloorTarget(point))
+        return
       }
+      const giftId = giftAtPoint(point)
+      if (giftId !== null) {
+        clearHotspotFocusAndHover()
+        onGiftClicked(giftId)
+        return
+      }
+      handleRequestResult(runtime.requestFloorTarget(point))
     },
-    [assets, handleRequestResult, runtime],
+    [assets, clearHotspotFocusAndHover, handleRequestResult, onGiftClicked, runtime],
   )
 
   const handlePointerMove = useCallback(
@@ -443,6 +481,38 @@ export const GameCanvas = ({
                 }}
               >
                 <span style={VISUALLY_HIDDEN}>{QUEST_CONTENT[id].talkLabel}</span>
+              </button>
+            )
+          })
+        : null}
+      {movementEnabled
+        ? CHARACTER_IDS.map((id) => {
+            const gift = WORLD.gifts[id].position
+            return (
+              <button
+                key={`gift-${id}`}
+                ref={(element) => {
+                  if (element === null) delete giftHotspotRefs.current[id]
+                  else giftHotspotRefs.current[id] = element
+                }}
+                type="button"
+                className="game-canvas__hotspot game-canvas__hotspot--gift"
+                aria-label={`Осмотреть подарок хранителя: ${QUEST_CONTENT[id].name}`}
+                onClick={() => onGiftClicked(id)}
+                style={{
+                  position: 'absolute',
+                  left: (gift.x - initialSnapshot.camera.x) * initialSnapshot.cameraScale,
+                  top: (gift.y - initialSnapshot.camera.y) * initialSnapshot.cameraScale,
+                  width: GIFT_HIT_SIZE * initialSnapshot.cameraScale,
+                  height: GIFT_HIT_SIZE * initialSnapshot.cameraScale,
+                  transform: 'translate(-50%, -50%)',
+                  background: 'transparent',
+                  border: 0,
+                  padding: 0,
+                  cursor: 'pointer',
+                }}
+              >
+                <span style={VISUALLY_HIDDEN}>Осмотреть подарок хранителя: {QUEST_CONTENT[id].name}</span>
               </button>
             )
           })

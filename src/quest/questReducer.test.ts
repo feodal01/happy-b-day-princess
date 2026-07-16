@@ -6,7 +6,8 @@ const reveal = (state: ReturnType<typeof questReducer>, id: (typeof CHARACTER_ID
   const talking = questReducer(state, { type: 'OPEN_DIALOGUE', characterId: id })
   const success = questReducer(talking, { type: 'CONFIRM_RIDDLE' })
   const revealing = questReducer(success, { type: 'BEGIN_REVEAL', characterId: id })
-  return questReducer(revealing, { type: 'COMPLETE_REVEAL', characterId: id })
+  const giftInfo = questReducer(revealing, { type: 'COMPLETE_REVEAL', characterId: id })
+  return questReducer(giftInfo, { type: 'CLOSE_GIFT_INFO' })
 }
 
 const permutations = <T,>(items: readonly T[]): T[][] =>
@@ -53,13 +54,58 @@ describe('questReducer', () => {
     expect(reveal({ ...once, phase: 'explore' }, 'fry').revealedCharacterIds).toEqual(['fry'])
   })
 
-  it('starts the finale after any fifth unique reveal', () => {
+  it('keeps a locked gift inspection informational and returns to exploration', () => {
+    const exploring = { ...initialQuestState, phase: 'explore' as const }
+    const inspected = questReducer(exploring, { type: 'OPEN_GIFT_INFO', characterId: 'fry' })
+
+    expect(inspected).toMatchObject({
+      phase: 'gift-info',
+      giftInfoId: 'fry',
+      giftInfoReturnPhase: 'explore',
+      revealedCharacterIds: [],
+    })
+    expect(questReducer(inspected, { type: 'CLOSE_GIFT_INFO' })).toEqual(exploring)
+  })
+
+  it('reopens an unlocked gift from completed mode and returns to completed mode', () => {
+    const completed = {
+      ...initialQuestState,
+      phase: 'completed' as const,
+      revealedCharacterIds: ['panda'] as const,
+    }
+    const inspected = questReducer(completed, { type: 'OPEN_GIFT_INFO', characterId: 'panda' })
+
+    expect(inspected).toMatchObject({
+      phase: 'gift-info',
+      giftInfoId: 'panda',
+      giftInfoReturnPhase: 'completed',
+      revealedCharacterIds: ['panda'],
+    })
+    expect(questReducer(inspected, { type: 'CLOSE_GIFT_INFO' })).toEqual(completed)
+  })
+
+  it('shows the fifth gift information before starting the finale', () => {
     const order = ['zhenya', 'jessie', 'fry', 'lena', 'panda'] as const
-    const end = order.reduce<ReturnType<typeof questReducer>>(
-      (state, id) => reveal({ ...state, phase: 'explore' }, id),
+    const beforeLast = order.slice(0, -1).reduce<ReturnType<typeof questReducer>>(
+      (state, id) => reveal(state, id),
       { ...initialQuestState, phase: 'explore' as const },
     )
-    expect(end).toMatchObject({ phase: 'finale', revealedCharacterIds: expect.arrayContaining([...order]) })
+    const talking = questReducer(beforeLast, { type: 'OPEN_DIALOGUE', characterId: 'panda' })
+    const success = questReducer(talking, { type: 'CONFIRM_RIDDLE' })
+    const revealing = questReducer(success, { type: 'BEGIN_REVEAL', characterId: 'panda' })
+    const giftInfo = questReducer(revealing, { type: 'COMPLETE_REVEAL', characterId: 'panda' })
+
+    expect(giftInfo).toMatchObject({
+      phase: 'gift-info',
+      giftInfoId: 'panda',
+      giftInfoReturnPhase: 'finale',
+      revealedCharacterIds: expect.arrayContaining([...order]),
+    })
+    expect(questReducer(giftInfo, { type: 'CLOSE_GIFT_INFO' })).toMatchObject({
+      phase: 'finale',
+      giftInfoId: null,
+      giftInfoReturnPhase: null,
+    })
   })
 
   it('restarts without retained progress', () => {
@@ -94,10 +140,20 @@ describe('questReducer', () => {
     const orders = permutations(CHARACTER_IDS)
     expect(orders).toHaveLength(120)
     for (const order of orders) {
-      const end = order.reduce<ReturnType<typeof questReducer>>(
-        (state, id) => reveal({ ...state, phase: 'explore' }, id),
-        { ...initialQuestState, phase: 'explore' as const },
-      )
+      let state: ReturnType<typeof questReducer> = { ...initialQuestState, phase: 'explore' as const }
+      for (const [index, id] of order.entries()) {
+        const talking = questReducer(state, { type: 'OPEN_DIALOGUE', characterId: id })
+        const success = questReducer(talking, { type: 'CONFIRM_RIDDLE' })
+        const revealing = questReducer(success, { type: 'BEGIN_REVEAL', characterId: id })
+        const giftInfo = questReducer(revealing, { type: 'COMPLETE_REVEAL', characterId: id })
+        expect(giftInfo).toMatchObject({
+          phase: 'gift-info',
+          giftInfoId: id,
+          giftInfoReturnPhase: index === CHARACTER_IDS.length - 1 ? 'finale' : 'explore',
+        })
+        state = questReducer(giftInfo, { type: 'CLOSE_GIFT_INFO' })
+      }
+      const end = state
       expect(end.phase).toBe('finale')
       expect(new Set(end.revealedCharacterIds)).toEqual(new Set(CHARACTER_IDS))
     }

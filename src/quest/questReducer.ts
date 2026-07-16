@@ -9,6 +9,8 @@ export const initialQuestState: QuestState = Object.freeze({
   activeCharacterId: null,
   pendingRevealId: null,
   dialogueReturnPhase: null,
+  giftInfoId: null,
+  giftInfoReturnPhase: null,
 })
 
 export const questReducer = (state: QuestState, action: QuestAction): QuestState => {
@@ -37,6 +39,15 @@ export const questReducer = (state: QuestState, action: QuestAction): QuestState
         activeCharacterId: action.characterId,
         pendingRevealId: null,
         dialogueReturnPhase: state.phase,
+      }
+
+    case 'OPEN_GIFT_INFO':
+      if (state.phase !== 'explore' && state.phase !== 'completed') return state
+      return {
+        ...state,
+        phase: 'gift-info',
+        giftInfoId: action.characterId,
+        giftInfoReturnPhase: state.phase,
       }
 
     case 'CLOSE_DIALOGUE':
@@ -80,13 +91,24 @@ export const questReducer = (state: QuestState, action: QuestAction): QuestState
         : [...state.revealedCharacterIds, action.characterId]
       return {
         ...state,
-        phase: revealedCharacterIds.length === 5 ? 'finale' : 'explore',
+        phase: 'gift-info',
         revealedCharacterIds,
         activeCharacterId: null,
         pendingRevealId: null,
         dialogueReturnPhase: null,
+        giftInfoId: action.characterId,
+        giftInfoReturnPhase: revealedCharacterIds.length === 5 ? 'finale' : 'explore',
       }
     }
+
+    case 'CLOSE_GIFT_INFO':
+      if (state.phase !== 'gift-info' || state.giftInfoReturnPhase === null) return state
+      return {
+        ...state,
+        phase: state.giftInfoReturnPhase,
+        giftInfoId: null,
+        giftInfoReturnPhase: null,
+      }
 
     case 'CLOSE_FINALE':
       if (state.phase !== 'finale') return state

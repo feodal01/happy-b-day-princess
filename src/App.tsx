@@ -9,6 +9,7 @@ import {
   type PathBlockedNotice,
 } from './components/GameCanvas'
 import { GameNotice } from './components/GameNotice'
+import { GiftInfo } from './components/GiftInfo'
 import { LoadingScreen } from './components/LoadingScreen'
 import { ProgressPlaque } from './components/ProgressPlaque'
 import { SoundToggle } from './components/SoundToggle'
@@ -96,7 +97,9 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && questState.phase === 'dialogue') dispatch({ type: 'CLOSE_DIALOGUE' })
+      if (event.key !== 'Escape') return
+      if (questState.phase === 'dialogue') dispatch({ type: 'CLOSE_DIALOGUE' })
+      if (questState.phase === 'gift-info') dispatch({ type: 'CLOSE_GIFT_INFO' })
     }
     globalThis.addEventListener('keydown', handleEscape)
     return () => globalThis.removeEventListener('keydown', handleEscape)
@@ -111,6 +114,10 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
   )
   const handleCharacterReached = useCallback(
     (characterId: CharacterId): void => dispatchForSession({ type: 'OPEN_DIALOGUE', characterId }),
+    [dispatchForSession],
+  )
+  const handleGiftClicked = useCallback(
+    (characterId: CharacterId): void => dispatchForSession({ type: 'OPEN_GIFT_INFO', characterId }),
     [dispatchForSession],
   )
   const handleRevealFinished = useCallback(
@@ -206,7 +213,10 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
 
   return (
     <main className="game-shell">
-      <div className="game-world-layer" inert={questState.phase === 'finale' ? true : undefined}>
+      <div
+        className="game-world-layer"
+        inert={questState.phase === 'finale' || questState.phase === 'gift-info' ? true : undefined}
+      >
         <GameSurface
           key={`game-session-${sessionId}`}
           state={questState}
@@ -214,6 +224,7 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
           onIntroEntryFinished={handleIntroEntryFinished}
           onIntroFinished={handleIntroFinished}
           onCharacterReached={handleCharacterReached}
+          onGiftClicked={handleGiftClicked}
           onRevealFinished={handleRevealFinished}
           onGateClicked={handleGateClicked}
           onPathBlocked={handlePathBlocked}
@@ -280,9 +291,21 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
           speakerName={activeQuest.name}
           text={activeQuest.successText}
           onCharacterTyped={() => callAudio(() => audio.playText())}
-          onTextComplete={() =>
+          onReveal={() => {
+            callAudio(() => audio.playUi())
             dispatch({ type: 'BEGIN_REVEAL', characterId: questState.pendingRevealId as CharacterId })
-          }
+          }}
+        />
+      ) : null}
+
+      {questState.phase === 'gift-info' && questState.giftInfoId !== null ? (
+        <GiftInfo
+          characterId={questState.giftInfoId}
+          unlocked={questState.revealedCharacterIds.includes(questState.giftInfoId)}
+          onContinue={() => {
+            callAudio(() => audio.playUi())
+            dispatch({ type: 'CLOSE_GIFT_INFO' })
+          }}
         />
       ) : null}
 

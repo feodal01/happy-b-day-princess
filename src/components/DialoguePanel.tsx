@@ -13,7 +13,7 @@ interface DialoguePanelProps {
   onContinue?: () => void
   onConfirm?: () => void
   onThink?: () => void
-  onTextComplete?: () => void
+  onReveal?: () => void
   onCloseCompleted?: () => void
   onCharacterTyped?: () => void
 }
@@ -27,7 +27,7 @@ export const DialoguePanel = ({
   onContinue,
   onConfirm,
   onThink,
-  onTextComplete,
+  onReveal,
   onCloseCompleted,
   onCharacterTyped,
 }: DialoguePanelProps) => {
@@ -40,10 +40,7 @@ export const DialoguePanel = ({
   const codePoints = useMemo(() => Array.from(fullText), [fullText])
   const [visibleCount, setVisibleCount] = useState(0)
   const [announcedText, setAnnouncedText] = useState('')
-  const completionSentRef = useRef(false)
-  const onTextCompleteRef = useRef(onTextComplete)
   const onCharacterTypedRef = useRef(onCharacterTyped)
-  onTextCompleteRef.current = onTextComplete
   onCharacterTypedRef.current = onCharacterTyped
 
   useEffect(() => {
@@ -57,7 +54,6 @@ export const DialoguePanel = ({
   useEffect(() => {
     setVisibleCount(0)
     setAnnouncedText('')
-    completionSentRef.current = false
   }, [fullText, mode])
 
   useEffect(() => {
@@ -74,13 +70,6 @@ export const DialoguePanel = ({
     }, TYPEWRITER_STEP_MS)
     return () => globalThis.clearTimeout(timer)
   }, [codePoints.length, isComplete, visibleCount])
-
-  useEffect(() => {
-    if (mode !== 'success' || !isComplete || completionSentRef.current) return
-    completionSentRef.current = true
-    const timer = globalThis.setTimeout(() => onTextCompleteRef.current?.(), TYPEWRITER_STEP_MS)
-    return () => globalThis.clearTimeout(timer)
-  }, [isComplete, mode])
 
   const handlePanelClick = (event: MouseEvent<HTMLElement>): void => {
     if ((event.target as HTMLElement).closest('button') !== null) return
@@ -133,6 +122,13 @@ export const DialoguePanel = ({
             </button>
             <button type="button" className="storybook-button" onClick={onThink}>
               Мне нужно подумать
+            </button>
+          </div>
+        ) : null}
+        {isComplete && mode === 'success' ? (
+          <div className="dialogue-panel__actions dialogue-panel__actions--single">
+            <button type="button" className="storybook-button storybook-button--rose" onClick={onReveal}>
+              Раскрыть подарок
             </button>
           </div>
         ) : null}
