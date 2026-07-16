@@ -742,7 +742,7 @@ describe('renderGameFrame', () => {
     expect(context.imageSmoothingEnabled).toBe(false)
     expect(drawImage.mock.calls[0][0]).toBe(assets.images['castle-base'])
     const propCalls = drawImage.mock.calls.filter(([image]) => image === assets.images['castle-props'])
-    expect(propCalls).toHaveLength(4)
+    expect(propCalls).toHaveLength(2)
     const firstActorIndex = drawImage.mock.calls.findIndex(([image]) => image === assets.images.panda)
     const tableIndex = drawImage.mock.calls.indexOf(propCalls[0])
     const firstForegroundIndex = drawImage.mock.calls.indexOf(propCalls[1])
@@ -773,14 +773,17 @@ describe('renderGameFrame', () => {
     for (const id of Object.keys(QUEST_CONTENT) as CharacterId[]) {
       const { context } = recordingCanvasContext()
       const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
-      renderGameFrame(context, assets, runtime.snapshot(), stateFor({ phase: 'explore' }), {
+      const runtimeSnapshot = runtime.snapshot()
+      const fillText = vi.mocked(context.fillText)
+      fillText.mockClear()
+      renderGameFrame(context, assets, runtimeSnapshot, stateFor({ phase: 'explore' }), {
         hoveredCharacterId: id,
         devicePixelRatio: 1,
       })
       expect(context.shadowColor, id).toBe('#f3ce78')
-      expect(context.fillText, id).toHaveBeenCalledWith(
+      expect(fillText, id).toHaveBeenCalledWith(
         QUEST_CONTENT[id].name,
-        WORLD.npcs[id].position.x,
+        runtimeSnapshot.npcs[id].position.x,
         expect.any(Number),
       )
     }

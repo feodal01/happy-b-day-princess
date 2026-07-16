@@ -73,6 +73,14 @@ export interface WorldObject {
   depthPolicy: DepthPolicy
 }
 
+export interface CollisionRegion {
+  id: string
+  roomId: RoomId
+  footprint: Rect
+}
+
+export const HERO_FOOT_BOX = { halfWidth: 8, top: 6, bottom: 4 } as const
+
 export interface NpcDefinition {
   characterId: CharacterId
   roomId: Exclude<RoomId, 'grand-hall'>
@@ -99,6 +107,7 @@ export interface WorldDefinition {
   npcs: Readonly<Record<CharacterId, NpcDefinition>>
   gifts: Readonly<Record<CharacterId, GiftDefinition>>
   objects: readonly WorldObject[]
+  collisionRegions: readonly CollisionRegion[]
   grid: WalkGrid
 }
 
@@ -125,7 +134,7 @@ const PORTALS = [
     connectedRooms: ['winter-garden', 'grand-hall'],
     orientation: 'vertical',
     wallCoordinate: 992,
-    from: 1068,
+    from: 1040,
     to: 1164,
   },
   {
@@ -149,7 +158,7 @@ const PORTALS = [
     connectedRooms: ['fireplace-room', 'grand-hall'],
     orientation: 'vertical',
     wallCoordinate: 2208,
-    from: 1068,
+    from: 1040,
     to: 1164,
   },
 ] as const satisfies readonly PortalDefinition[]
@@ -187,71 +196,79 @@ const worldObject = (
 
 const OBJECTS = [
   worldObject('hall-table', 'hall-table', 'grand-hall', { x: 1380, y: 990, width: 440, height: 440 }),
-  worldObject('throne-pair', 'throne-pair', 'throne-room', { x: 1365, y: 45, width: 470, height: 292 }),
-  worldObject('throne-column-west-outer', 'column-pair', 'throne-room', { x: 1080, y: 150, width: 112, height: 330 }),
-  worldObject('throne-column-west-inner', 'column-pair', 'throne-room', { x: 1280, y: 125, width: 105, height: 290 }),
-  worldObject('throne-column-east-inner', 'column-pair', 'throne-room', { x: 1815, y: 125, width: 105, height: 290 }),
-  worldObject('throne-column-east-outer', 'column-pair', 'throne-room', { x: 2008, y: 150, width: 112, height: 330 }),
-  worldObject('throne-bench-west', 'throne-pair', 'throne-room', { x: 1110, y: 495, width: 310, height: 82 }),
-  worldObject('throne-bench-east', 'throne-pair', 'throne-room', { x: 1780, y: 495, width: 310, height: 82 }),
-  worldObject('throne-candles-west', 'candle-cluster', 'throne-room', { x: 1396, y: 356, width: 68, height: 68 }),
-  worldObject('throne-candles-east', 'candle-cluster', 'throne-room', { x: 1736, y: 356, width: 68, height: 68 }),
-  worldObject('library-cluster', 'library-cluster', 'library', { x: 120, y: 86, width: 700, height: 115 }),
-  worldObject('library-side-shelf', 'library-cluster', 'library', { x: 78, y: 260, width: 112, height: 360 }),
-  worldObject('library-desk', 'library-cluster', 'library', { x: 300, y: 360, width: 310, height: 185 }),
-  worldObject('library-globe', 'library-cluster', 'library', { x: 668, y: 268, width: 164, height: 164 }),
-  worldObject('library-armchair', 'library-cluster', 'library', { x: 318, y: 555, width: 205, height: 120 }),
-  worldObject('winter-garden-cluster', 'winter-garden-cluster', 'winter-garden', { x: 105, y: 1690, width: 335, height: 145 }),
-  worldObject('garden-bench-east', 'winter-garden-cluster', 'winter-garden', { x: 535, y: 1815, width: 250, height: 105 }),
-  worldObject('garden-plant-northwest', 'plant-cluster', 'winter-garden', { x: 84, y: 1064, width: 172, height: 172 }),
-  worldObject('garden-plant-northeast', 'plant-cluster', 'winter-garden', { x: 708, y: 1033, width: 164, height: 164 }),
-  worldObject('garden-plant-southwest', 'plant-cluster', 'winter-garden', { x: 102, y: 1792, width: 176, height: 176 }),
-  worldObject('garden-plant-southeast', 'plant-cluster', 'winter-garden', { x: 778, y: 1798, width: 144, height: 144 }),
-  worldObject('garden-flower-stand-north', 'plant-cluster', 'winter-garden', { x: 235, y: 1110, width: 92, height: 145 }),
-  worldObject('garden-flower-stand-south', 'plant-cluster', 'winter-garden', { x: 665, y: 1690, width: 92, height: 145 }),
-  worldObject('fountain', 'fountain', 'winter-garden', { x: 265, y: 1235, width: 370, height: 370 }),
-  worldObject('mirror-gallery-cluster', 'mirror-gallery-cluster', 'mirror-gallery', { x: 2290, y: 160, width: 90, height: 330 }),
-  worldObject('gallery-mirror-west', 'mirror-gallery-cluster', 'mirror-gallery', { x: 2430, y: 70, width: 220, height: 245 }),
-  worldObject('gallery-mirror-east', 'mirror-gallery-cluster', 'mirror-gallery', { x: 2720, y: 70, width: 220, height: 245 }),
-  worldObject('gallery-mirror-side', 'mirror-gallery-cluster', 'mirror-gallery', { x: 3070, y: 180, width: 72, height: 250 }),
-  worldObject('gallery-vanity', 'mirror-gallery-cluster', 'mirror-gallery', { x: 2470, y: 360, width: 330, height: 165 }),
-  worldObject('gallery-sofa', 'gallery-sofa', 'mirror-gallery', { x: 2820, y: 380, width: 300, height: 130 }),
-  worldObject('fireplace-hearth', 'fireplace-seating', 'fireplace-room', { x: 2595, y: 1020, width: 470, height: 260 }),
-  worldObject('fireplace-chair-west', 'fireplace-seating', 'fireplace-room', { x: 2605, y: 1430, width: 220, height: 220 }),
-  worldObject('fireplace-chair-east', 'fireplace-seating', 'fireplace-room', { x: 2940, y: 1430, width: 200, height: 220 }),
-  worldObject('fireplace-low-table', 'fireplace-seating', 'fireplace-room', { x: 2750, y: 1690, width: 260, height: 135 }),
-  worldObject('fireplace-log-rack', 'fireplace-seating', 'fireplace-room', { x: 2380, y: 1080, width: 160, height: 145 }),
-  worldObject('fireplace-cat-cushion-west', 'fireplace-seating', 'fireplace-room', { x: 2420, y: 1752, width: 180, height: 116 }),
-  worldObject('fireplace-cat-cushion-east', 'fireplace-seating', 'fireplace-room', { x: 2578, y: 1828, width: 164, height: 104 }),
-  worldObject('display-cabinet', 'display-cabinet', 'fireplace-room', { x: 3060, y: 1690, width: 92, height: 235 }),
-  worldObject('fireplace-clock', 'display-cabinet', 'fireplace-room', { x: 3042, y: 1082, width: 116, height: 116 }),
-  worldObject('hall-cabinet-west-north', 'candle-cluster', 'grand-hall', { x: 1045, y: 1010, width: 118, height: 210 }),
-  worldObject('hall-cabinet-east-north', 'candle-cluster', 'grand-hall', { x: 2037, y: 1010, width: 118, height: 210 }),
-  worldObject('hall-cabinet-west-south', 'candle-cluster', 'grand-hall', { x: 1045, y: 1580, width: 118, height: 215 }),
-  worldObject('hall-cabinet-east-south', 'candle-cluster', 'grand-hall', { x: 2037, y: 1580, width: 118, height: 215 }),
-  worldObject('hall-statue-west', 'column-pair', 'grand-hall', { x: 1063, y: 658, width: 124, height: 124 }),
-  worldObject('hall-statue-east', 'column-pair', 'grand-hall', { x: 2013, y: 658, width: 124, height: 124 }),
-  worldObject('foreground-wall-cap-west', 'foreground-wall-cap-west', 'grand-hall', { x: 992, y: 620, width: 32, height: 98 }),
-  worldObject('interior-double-door', 'interior-double-door', 'grand-hall', { x: 1490, y: 620, width: 220, height: 32 }),
-  worldObject('foreground-wall-cap-east', 'foreground-wall-cap-east', 'grand-hall', { x: 2176, y: 620, width: 32, height: 98 }),
   worldObject('closed-south-gate', 'closed-south-gate', 'grand-hall', { x: 1450, y: 1818, width: 300, height: 182 }),
 ] as const satisfies readonly WorldObject[]
+
+const COLLISION_REGIONS = [
+  { id: 'hall-table', roomId: 'grand-hall', footprint: { x: 1380, y: 990, width: 440, height: 440 } },
+  { id: 'hall-north-topiary-west', roomId: 'grand-hall', footprint: { x: 1056, y: 660, width: 144, height: 140 } },
+  { id: 'hall-north-topiary-east', roomId: 'grand-hall', footprint: { x: 2008, y: 660, width: 144, height: 140 } },
+  { id: 'hall-console-west', roomId: 'grand-hall', footprint: { x: 1048, y: 802, width: 134, height: 278 } },
+  { id: 'hall-console-east', roomId: 'grand-hall', footprint: { x: 2016, y: 802, width: 140, height: 278 } },
+  { id: 'hall-south-topiary-west', roomId: 'grand-hall', footprint: { x: 1036, y: 1294, width: 120, height: 294 } },
+  { id: 'hall-south-topiary-east', roomId: 'grand-hall', footprint: { x: 2044, y: 1294, width: 120, height: 294 } },
+
+  { id: 'library-bookshelf', roomId: 'library', footprint: { x: 96, y: 96, width: 864, height: 320 } },
+  { id: 'library-ladder', roomId: 'library', footprint: { x: 96, y: 192, width: 160, height: 320 } },
+  { id: 'library-desk', roomId: 'library', footprint: { x: 256, y: 416, width: 384, height: 224 } },
+  { id: 'library-globe', roomId: 'library', footprint: { x: 800, y: 320, width: 160, height: 224 } },
+  { id: 'library-armchair', roomId: 'library', footprint: { x: 64, y: 480, width: 192, height: 224 } },
+
+  { id: 'throne-back-wall', roomId: 'throne-room', footprint: { x: 1312, y: 56, width: 576, height: 176 } },
+  { id: 'throne-pair', roomId: 'throne-room', footprint: { x: 1408, y: 64, width: 384, height: 288 } },
+  { id: 'throne-column-west', roomId: 'throne-room', footprint: { x: 1184, y: 32, width: 128, height: 512 } },
+  { id: 'throne-column-east', roomId: 'throne-room', footprint: { x: 1888, y: 32, width: 128, height: 512 } },
+  { id: 'throne-side-west', roomId: 'throne-room', footprint: { x: 1056, y: 64, width: 160, height: 480 } },
+  { id: 'throne-side-east', roomId: 'throne-room', footprint: { x: 1984, y: 64, width: 160, height: 480 } },
+  { id: 'throne-bench-west', roomId: 'throne-room', footprint: { x: 1312, y: 352, width: 192, height: 128 } },
+  { id: 'throne-bench-east', roomId: 'throne-room', footprint: { x: 1728, y: 352, width: 192, height: 128 } },
+
+  { id: 'garden-back-wall', roomId: 'winter-garden', footprint: { x: 56, y: 762, width: 914, height: 250 } },
+  { id: 'garden-bed-northwest', roomId: 'winter-garden', footprint: { x: 56, y: 790, width: 294, height: 370 } },
+  { id: 'garden-bed-northeast', roomId: 'winter-garden', footprint: { x: 575, y: 790, width: 345, height: 370 } },
+  { id: 'garden-fountain', roomId: 'winter-garden', footprint: { x: 250, y: 1080, width: 370, height: 455 } },
+  { id: 'garden-bed-west', roomId: 'winter-garden', footprint: { x: 56, y: 1090, width: 209, height: 675 } },
+  { id: 'garden-bed-southeast', roomId: 'winter-garden', footprint: { x: 600, y: 1370, width: 370, height: 415 } },
+  { id: 'garden-bed-south', roomId: 'winter-garden', footprint: { x: 280, y: 1600, width: 330, height: 185 } },
+  { id: 'garden-bottom-wall', roomId: 'winter-garden', footprint: { x: 56, y: 1785, width: 914, height: 159 } },
+
+  { id: 'mirror-back-wall', roomId: 'mirror-gallery', footprint: { x: 2230, y: 56, width: 914, height: 304 } },
+  { id: 'mirror-flower-stand', roomId: 'mirror-gallery', footprint: { x: 2240, y: 256, width: 128, height: 288 } },
+  { id: 'mirror-bench', roomId: 'mirror-gallery', footprint: { x: 2432, y: 352, width: 192, height: 128 } },
+  { id: 'mirror-vanity', roomId: 'mirror-gallery', footprint: { x: 2608, y: 320, width: 144, height: 160 } },
+  { id: 'mirror-stool', roomId: 'mirror-gallery', footprint: { x: 2752, y: 384, width: 128, height: 128 } },
+  { id: 'mirror-chair', roomId: 'mirror-gallery', footprint: { x: 2880, y: 288, width: 128, height: 224 } },
+  { id: 'mirror-dresser', roomId: 'mirror-gallery', footprint: { x: 2976, y: 320, width: 160, height: 160 } },
+  { id: 'mirror-chaise', roomId: 'mirror-gallery', footprint: { x: 2816, y: 416, width: 320, height: 256 } },
+
+  { id: 'fireplace-back-wall', roomId: 'fireplace-room', footprint: { x: 2230, y: 762, width: 914, height: 293 } },
+  { id: 'fireplace-hearth', roomId: 'fireplace-room', footprint: { x: 2500, y: 950, width: 430, height: 345 } },
+  { id: 'fireplace-chair-west', roomId: 'fireplace-room', footprint: { x: 2280, y: 1070, width: 190, height: 250 } },
+  { id: 'fireplace-clock', roomId: 'fireplace-room', footprint: { x: 2980, y: 840, width: 150, height: 390 } },
+  { id: 'fireplace-chairs-east', roomId: 'fireplace-room', footprint: { x: 2860, y: 1210, width: 280, height: 305 } },
+  { id: 'fireplace-low-table', roomId: 'fireplace-room', footprint: { x: 2630, y: 1390, width: 260, height: 205 } },
+  { id: 'fireplace-chair-southwest', roomId: 'fireplace-room', footprint: { x: 2230, y: 1470, width: 240, height: 280 } },
+  { id: 'fireplace-bottom-wall', roomId: 'fireplace-room', footprint: { x: 2230, y: 1780, width: 914, height: 164 } },
+] as const satisfies readonly CollisionRegion[]
 
 const WALLS: readonly Rect[] = [
   { x: 0, y: 0, width: 3200, height: 56 },
   { x: 0, y: 1944, width: 3200, height: 56 },
   { x: 0, y: 0, width: 56, height: 2000 },
   { x: 3144, y: 0, width: 56, height: 2000 },
-  { x: 970, y: 56, width: 44, height: 564 },
-  { x: 970, y: 718, width: 44, height: 350 },
-  { x: 970, y: 1164, width: 44, height: 780 },
-  { x: 2186, y: 56, width: 44, height: 564 },
-  { x: 2186, y: 718, width: 44, height: 350 },
-  { x: 2186, y: 1164, width: 44, height: 780 },
-  { x: 1014, y: 598, width: 476, height: 44 },
-  { x: 1710, y: 598, width: 476, height: 44 },
+  { x: 970, y: 56, width: 118, height: 564 },
+  { x: 970, y: 718, width: 118, height: 322 },
+  { x: 970, y: 1164, width: 118, height: 596 },
+  { x: 2112, y: 56, width: 118, height: 564 },
+  { x: 2112, y: 718, width: 118, height: 322 },
+  { x: 2112, y: 1164, width: 118, height: 596 },
+  { x: 1014, y: 544, width: 476, height: 98 },
+  { x: 1710, y: 544, width: 476, height: 98 },
   { x: 56, y: 718, width: 914, height: 44 },
   { x: 2230, y: 718, width: 914, height: 44 },
+  { x: 992, y: 1760, width: 544, height: 240 },
+  { x: 1536, y: 1760, width: 128, height: 240 },
+  { x: 1664, y: 1760, width: 544, height: 240 },
 ]
 
 const GRID_WIDTH = Math.ceil(WORLD_WIDTH / CELL_SIZE)
@@ -262,6 +279,19 @@ const cellCenter = (cell: Cell): Vec2 => ({ x: cell.x * CELL_SIZE + CELL_SIZE / 
 const rectContains = (rect: Rect, point: Vec2): boolean =>
   point.x >= rect.x && point.x < rect.x + rect.width && point.y >= rect.y && point.y < rect.y + rect.height
 
+const navigationFootprint = (center: Vec2): Rect => ({
+  x: center.x - HERO_FOOT_BOX.halfWidth,
+  y: center.y - HERO_FOOT_BOX.top,
+  width: HERO_FOOT_BOX.halfWidth * 2,
+  height: HERO_FOOT_BOX.top + HERO_FOOT_BOX.bottom,
+})
+
+const rectanglesOverlap = (left: Rect, right: Rect): boolean =>
+  left.x < right.x + right.width &&
+  left.x + left.width > right.x &&
+  left.y < right.y + right.height &&
+  left.y + left.height > right.y
+
 const buildWalkGrid = (occupiedCells: readonly Cell[]): WalkGrid => {
   const blocked = new Set<string>()
 
@@ -269,27 +299,12 @@ const buildWalkGrid = (occupiedCells: readonly Cell[]): WalkGrid => {
     for (let x = 0; x < GRID_WIDTH; x += 1) {
       const cell = { x, y }
       const center = cellCenter(cell)
-      if (
-        center.x >= WORLD_WIDTH ||
-        center.y >= WORLD_HEIGHT ||
-        WALLS.some((wall) => rectContains(wall, center)) ||
-        OBJECTS.some((object) => rectContains(object.footprint, center))
-      ) {
+      const blockedByWall = WALLS.some((wall) => rectContains(wall, center))
+      const blockedByObstacle = COLLISION_REGIONS.some(({ footprint }) =>
+        rectanglesOverlap(footprint, navigationFootprint(center)),
+      )
+      if (center.x >= WORLD_WIDTH || center.y >= WORLD_HEIGHT || blockedByWall || blockedByObstacle) {
         blocked.add(cellKey(cell))
-      }
-    }
-  }
-
-  for (const portal of PORTALS) {
-    for (let y = 0; y < GRID_HEIGHT; y += 1) {
-      for (let x = 0; x < GRID_WIDTH; x += 1) {
-        const cell = { x, y }
-        const center = cellCenter(cell)
-        const withinDoor =
-          portal.orientation === 'vertical'
-            ? Math.abs(center.x - portal.wallCoordinate) <= CELL_SIZE / 2 && center.y >= portal.from && center.y < portal.to
-            : Math.abs(center.y - portal.wallCoordinate) <= CELL_SIZE / 2 && center.x >= portal.from && center.x < portal.to
-        if (withinDoor) blocked.delete(cellKey(cell))
       }
     }
   }
@@ -317,39 +332,39 @@ const NPCS = {
   panda: {
     characterId: 'panda',
     roomId: 'library',
-    position: { x: 750, y: 540 },
+    position: { x: 740, y: 532 },
     cell: { x: 23, y: 16 },
     interactionCell: { x: 26, y: 17 },
   },
   lena: {
     characterId: 'lena',
     roomId: 'mirror-gallery',
-    position: { x: 2350, y: 540 },
-    cell: { x: 73, y: 16 },
-    interactionCell: { x: 70, y: 18 },
+    position: { x: 2416, y: 590 },
+    cell: { x: 75, y: 18 },
+    interactionCell: { x: 78, y: 19 },
   },
   jessie: {
     characterId: 'jessie',
     roomId: 'winter-garden',
-    position: { x: 750, y: 1510 },
-    cell: { x: 23, y: 47 },
-    interactionCell: { x: 26, y: 47 },
+    position: { x: 820, y: 1280 },
+    cell: { x: 25, y: 40 },
+    interactionCell: { x: 28, y: 40 },
   },
   zhenya: {
     characterId: 'zhenya',
     roomId: 'throne-room',
-    position: { x: 1600, y: 430 },
-    cell: { x: 50, y: 13 },
-    interactionCell: { x: 52, y: 15 },
+    position: { x: 1584, y: 430 },
+    cell: { x: 49, y: 13 },
+    interactionCell: { x: 52, y: 14 },
   },
 } as const satisfies Readonly<Record<CharacterId, NpcDefinition>>
 
 const GIFTS = {
-  fry: { characterId: 'fry', position: { x: 1495, y: 1208 } },
-  panda: { characterId: 'panda', position: { x: 1600, y: 1208 } },
-  lena: { characterId: 'lena', position: { x: 1705, y: 1208 } },
-  jessie: { characterId: 'jessie', position: { x: 1545, y: 1305 } },
-  zhenya: { characterId: 'zhenya', position: { x: 1655, y: 1305 } },
+  fry: { characterId: 'fry', position: { x: 1514, y: 1158 } },
+  panda: { characterId: 'panda', position: { x: 1600, y: 1120 } },
+  lena: { characterId: 'lena', position: { x: 1683, y: 1158 } },
+  jessie: { characterId: 'jessie', position: { x: 1548, y: 1233 } },
+  zhenya: { characterId: 'zhenya', position: { x: 1651, y: 1233 } },
 } as const satisfies Readonly<Record<CharacterId, GiftDefinition>>
 
 export const WORLD: WorldDefinition = {
@@ -373,5 +388,6 @@ export const WORLD: WorldDefinition = {
   npcs: NPCS,
   gifts: GIFTS,
   objects: OBJECTS,
+  collisionRegions: COLLISION_REGIONS,
   grid: buildWalkGrid(Object.values(NPCS).map(({ cell }) => cell)),
 }

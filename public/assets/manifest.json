@@ -34,7 +34,7 @@
           "connectedRooms": ["winter-garden", "grand-hall"],
           "orientation": "vertical",
           "wallCoordinate": 992,
-          "from": 1068,
+          "from": 1040,
           "to": 1164
         },
         {
@@ -58,7 +58,7 @@
           "connectedRooms": ["fireplace-room", "grand-hall"],
           "orientation": "vertical",
           "wallCoordinate": 2208,
-          "from": 1068,
+          "from": 1040,
           "to": 1164
         }
       ]
