@@ -32,7 +32,13 @@ describe('buildRenderList', () => {
     expect(buildRenderList([
       { id: 'castle-base', layer: 'background', bottomY: 0 },
       ...WORLD.objects.map(({ id, visualMode, worldPosition }) => ({ id, visualMode, bottomY: worldPosition.y })),
-    ])).toEqual(['castle-base', 'hall-table', 'closed-south-gate'])
+    ])).toEqual([
+      'castle-base',
+      'hall-throne-plant-west',
+      'hall-throne-plant-east',
+      'hall-table',
+      'closed-south-gate',
+    ])
   })
 
   it('carries the exact approved glow only on a hovered character command', () => {
@@ -61,11 +67,28 @@ describe('animation frame sampling', () => {
     ])
   })
 
-  it('selects one of four real idle or reaction frames for every NPC', () => {
-    for (const id of ['fry', 'panda', 'lena', 'jessie', 'zhenya'] as const) {
+  it('selects one of four real idle or reaction frames for every regular NPC', () => {
+    for (const id of ['panda', 'lena', 'jessie', 'zhenya'] as const) {
       expect(sampleNpcFrame(750, false, id)).toEqual({ assetId: id, frameId: 'idle-3' })
       expect(sampleNpcFrame(250, true, id)).toEqual({ assetId: id, frameId: 'talk-1' })
     }
+  })
+
+  it('keeps Fry on the three aligned idle poses while preserving all talking frames', () => {
+    expect([0, 250, 500, 750, 1000].map((time) => sampleNpcFrame(time, false, 'fry').frameId)).toEqual([
+      'idle-1',
+      'idle-2',
+      'idle-3',
+      'idle-2',
+      'idle-1',
+    ])
+    expect([0, 250, 500, 750, 1000].map((time) => sampleNpcFrame(time, true, 'fry').frameId)).toEqual([
+      'talk-0',
+      'talk-1',
+      'talk-2',
+      'talk-3',
+      'talk-0',
+    ])
   })
 })
 

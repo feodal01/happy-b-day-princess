@@ -19,6 +19,7 @@ interface SpritePlacement {
   position: Vec2
   drawSize?: Size
   anchor?: Anchor
+  sourceRect?: Rect
   glow?: string | null
   alpha?: number
 }
@@ -177,7 +178,7 @@ const drawSprite = (
   placement: SpritePlacement,
 ): void => {
   const definition = assets.definitions[placement.assetId]
-  const source = frameSourceRect(definition, placement.frameId)
+  const source = placement.sourceRect ?? frameSourceRect(definition, placement.frameId)
   const drawSize = placement.drawSize ?? definition.drawSize
   const anchor = placement.anchor ?? definition.anchor
   const destinationX = placement.position.x - drawSize.width * anchor.x
@@ -416,6 +417,7 @@ export const renderGameFrame = (
         position: object.worldPosition,
         drawSize: object.drawSize,
         anchor: object.anchor,
+        sourceRect: object.sourceRect,
       })
       continue
     }

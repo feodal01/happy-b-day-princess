@@ -69,6 +69,7 @@ export interface WorldObject {
   worldPosition: Vec2
   anchor: Anchor
   drawSize: Size
+  sourceRect?: Rect
   footprint: Rect
   depthPolicy: DepthPolicy
 }
@@ -165,6 +166,8 @@ const PORTALS = [
 
 const FRAME_ANCHOR = { x: 0.5, y: 1, semantic: 'bottom-center' } as const
 const FRAME_DRAW_SIZE = { width: 256, height: 256 } as const
+const THRONE_PLANT_SOURCE_RECT = { x: 352, y: 528, width: 80, height: 128 } as const
+const THRONE_PLANT_DRAW_SIZE = { width: 80, height: 128 } as const
 
 const worldObject = (
   id: string,
@@ -194,8 +197,32 @@ const worldObject = (
   }
 }
 
+const thronePlantObject = (id: string, worldPosition: Vec2): WorldObject => ({
+  id,
+  roomId: 'grand-hall',
+  visualMode: 'prop',
+  assetFrameId: 'plant-cluster',
+  worldPosition,
+  anchor: FRAME_ANCHOR,
+  drawSize: THRONE_PLANT_DRAW_SIZE,
+  sourceRect: THRONE_PLANT_SOURCE_RECT,
+  footprint: {
+    x: worldPosition.x - THRONE_PLANT_DRAW_SIZE.width / 2,
+    y: worldPosition.y - THRONE_PLANT_DRAW_SIZE.height,
+    width: THRONE_PLANT_DRAW_SIZE.width,
+    height: THRONE_PLANT_DRAW_SIZE.height,
+  },
+  depthPolicy: 'before-actors',
+})
+
+const THRONE_PLANTS = [
+  thronePlantObject('hall-throne-plant-west', { x: 1392, y: 850 }),
+  thronePlantObject('hall-throne-plant-east', { x: 1808, y: 850 }),
+] as const satisfies readonly WorldObject[]
+
 const OBJECTS = [
   worldObject('hall-table', 'hall-table', 'grand-hall', { x: 1380, y: 990, width: 440, height: 440 }),
+  ...THRONE_PLANTS,
   worldObject('closed-south-gate', 'closed-south-gate', 'grand-hall', { x: 1450, y: 1818, width: 300, height: 182 }),
 ] as const satisfies readonly WorldObject[]
 
@@ -203,12 +230,12 @@ const COLLISION_REGIONS = [
   { id: 'hall-table-top', roomId: 'grand-hall', footprint: { x: 1526, y: 1086, width: 150, height: 45 } },
   { id: 'hall-table-body', roomId: 'grand-hall', footprint: { x: 1464, y: 1131, width: 272, height: 191 } },
   { id: 'hall-table-base', roomId: 'grand-hall', footprint: { x: 1552, y: 1322, width: 97, height: 11 } },
-  { id: 'hall-north-topiary-west', roomId: 'grand-hall', footprint: { x: 1056, y: 660, width: 144, height: 140 } },
-  { id: 'hall-north-topiary-east', roomId: 'grand-hall', footprint: { x: 2008, y: 660, width: 144, height: 140 } },
+  ...THRONE_PLANTS.map(({ id, footprint }) => ({ id, roomId: 'grand-hall' as const, footprint })),
   { id: 'hall-console-west', roomId: 'grand-hall', footprint: { x: 1048, y: 802, width: 134, height: 278 } },
   { id: 'hall-console-east', roomId: 'grand-hall', footprint: { x: 2016, y: 802, width: 132, height: 278 } },
   { id: 'hall-south-topiary-west', roomId: 'grand-hall', footprint: { x: 1036, y: 1294, width: 120, height: 294 } },
   { id: 'hall-south-topiary-east', roomId: 'grand-hall', footprint: { x: 2044, y: 1294, width: 120, height: 294 } },
+  { id: 'south-gate-crown', roomId: 'grand-hall', footprint: { x: 1536, y: 1666, width: 128, height: 94 } },
 
   { id: 'library-bookshelf', roomId: 'library', footprint: { x: 96, y: 96, width: 864, height: 320 } },
   { id: 'library-ladder', roomId: 'library', footprint: { x: 96, y: 192, width: 160, height: 320 } },
@@ -409,7 +436,7 @@ export const WORLD: WorldDefinition = {
     to: 1750,
     open: false,
   },
-  heroStart: { x: 1600, y: 1710 },
+  heroStart: { x: 1600, y: 1648 },
   tableCenter: { x: 1600, y: 1210 },
   interactionRadius: 112,
   npcs: NPCS,

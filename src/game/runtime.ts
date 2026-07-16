@@ -97,8 +97,8 @@ interface ActiveIntroEntry {
 
 const HERO_SPEED = 340
 const INTRO_SPEED = 390
-const INTRO_ZHENYA_START = { x: 1600, y: 1600 } as const
-const INTRO_HERO_START = { x: 1600, y: 1988 } as const
+const INTRO_ZHENYA_START = { x: 1488, y: 1552 } as const
+const INTRO_HERO_START = { x: 1600, y: 2144 } as const
 const INTRO_ENTRY_OPEN_END = 0.2
 const INTRO_ENTRY_CLOSE_START = 0.76
 const INTRO_ENTRY_START_SCALE = 0.88
@@ -419,7 +419,11 @@ export const createGameRuntime = ({ viewport: initialViewport = DEFAULT_VIEWPORT
   const requestFloorTarget = (worldPoint: Vec2): RuntimeRequestResult => {
     if (movementLocked) return { accepted: false }
     const gate = WORLD.objects.find(({ id }) => id === 'closed-south-gate')
-    if (gate !== undefined && pointInRect(worldPoint, gate.footprint)) {
+    const gateCrown = WORLD.collisionRegions.find(({ id }) => id === 'south-gate-crown')
+    if (
+      (gate !== undefined && pointInRect(worldPoint, gate.footprint)) ||
+      (gateCrown !== undefined && pointInRect(worldPoint, gateCrown.footprint))
+    ) {
       return { accepted: false, event: { type: 'GATE_CLICKED' } }
     }
     const portalTarget = lowerPortalTargetCell(worldPoint, heroPosition)

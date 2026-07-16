@@ -206,10 +206,10 @@ const validatePropPolicy = (assets: readonly AssetDefinition[]): void => {
   const baked = props.bakedReferenceFrameIds ?? []
   const frames = props.frameIds.flat()
   const policy = [...dynamic, ...foreground, ...baked]
-  assert(arraysEqual(dynamic, ['hall-table']), 'invalid dynamic prop policy')
+  assert(arraysEqual(dynamic, ['hall-table', 'plant-cluster']), 'invalid dynamic prop policy')
   assert(arraysEqual(foreground, ['closed-south-gate']), 'invalid foreground prop policy')
   assert(
-    baked.length === 14 &&
+    baked.length === 13 &&
       baked.includes('foreground-wall-cap-west') &&
       baked.includes('foreground-wall-cap-east') &&
       baked.includes('interior-double-door'),

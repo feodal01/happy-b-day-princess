@@ -29,6 +29,11 @@ describe('asset manifest contract', () => {
   it('declares existing local PNGs with exact dimensions, grids, and anchors', () => {
     const parsed = validateAssetManifest(manifest)
     expect(parsed.assets).toHaveLength(11)
+    expect(parsed.assets.find(({ id }) => id === 'castle-base')).toMatchObject({
+      src: '/assets/world/castle-base-cleaned.png',
+      width: 3200,
+      height: 2000,
+    })
 
     for (const asset of parsed.assets) {
       expect(asset.src).toMatch(/^\/assets\/[^/].*\.png$/)
@@ -100,9 +105,10 @@ describe('asset manifest contract', () => {
     const baked = props.bakedReferenceFrameIds ?? []
     const flattened = props.frameIds.flat()
     expect(flattened).toHaveLength(16)
-    expect(dynamic).toEqual(['hall-table'])
+    expect(dynamic).toEqual(['hall-table', 'plant-cluster'])
     expect(foreground).toEqual(['closed-south-gate'])
-    expect(baked).toHaveLength(14)
+    expect(baked).toHaveLength(13)
+    expect(baked).not.toContain('plant-cluster')
     expect(baked).toEqual(expect.arrayContaining([
       'foreground-wall-cap-west',
       'foreground-wall-cap-east',

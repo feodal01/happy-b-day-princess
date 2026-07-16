@@ -91,6 +91,10 @@ export const sampleHeroFrame = (elapsedMs: number, moving: boolean, direction: H
 
 export const sampleNpcFrame = (elapsedMs: number, speaking: boolean, id: CharacterId): FrameSample => {
   const frame = Math.floor(positiveModulo(elapsedMs, 1000) / 250)
+  if (id === 'fry' && !speaking) {
+    const stableIdleFrames = [1, 2, 3, 2] as const
+    return { assetId: id, frameId: `idle-${stableIdleFrames[frame]}` }
+  }
   return { assetId: id, frameId: `${speaking ? 'talk' : 'idle'}-${frame}` }
 }
 

@@ -94,7 +94,7 @@ describe('WORLD', () => {
   })
 
   it('defines the accepted hero, table, NPC, and unique gift anchors', () => {
-    expect(WORLD.heroStart).toEqual({ x: 1600, y: 1710 })
+    expect(WORLD.heroStart).toEqual({ x: 1600, y: 1648 })
     expect(WORLD.tableCenter).toEqual({ x: 1600, y: 1210 })
     expect(WORLD.interactionRadius).toBe(112)
     expect(WORLD.npcs.fry).toMatchObject({
@@ -217,13 +217,82 @@ describe('WORLD', () => {
     expect(new Set(tableCollisionIds)).toHaveLength(3)
   })
 
+  it('removes both old topiaries and blocks the two real plants beside the throne approach', () => {
+    expect(WORLD.collisionRegions.filter(({ id }) => id.startsWith('hall-north-topiary'))).toEqual([])
+    for (const key of ['34,21', '35,24', '64,21', '65,24']) {
+      expect(WORLD.grid.blocked.has(key), `cleared old topiary cell ${key}`).toBe(false)
+    }
+
+    const plants = WORLD.objects
+      .filter(({ id }) => id.startsWith('hall-throne-plant'))
+      .map(({ id, assetFrameId, visualMode, worldPosition, drawSize, footprint, sourceRect }) => ({
+        id,
+        assetFrameId,
+        visualMode,
+        worldPosition,
+        drawSize,
+        footprint,
+        sourceRect,
+      }))
+    expect(plants).toEqual([
+      {
+        id: 'hall-throne-plant-west',
+        assetFrameId: 'plant-cluster',
+        visualMode: 'prop',
+        worldPosition: { x: 1392, y: 850 },
+        drawSize: { width: 80, height: 128 },
+        footprint: { x: 1352, y: 722, width: 80, height: 128 },
+        sourceRect: { x: 352, y: 528, width: 80, height: 128 },
+      },
+      {
+        id: 'hall-throne-plant-east',
+        assetFrameId: 'plant-cluster',
+        visualMode: 'prop',
+        worldPosition: { x: 1808, y: 850 },
+        drawSize: { width: 80, height: 128 },
+        footprint: { x: 1768, y: 722, width: 80, height: 128 },
+        sourceRect: { x: 352, y: 528, width: 80, height: 128 },
+      },
+    ])
+    expect(
+      WORLD.collisionRegions
+        .filter(({ id }) => id.startsWith('hall-throne-plant'))
+        .map(({ id, footprint }) => ({ id, footprint })),
+    ).toEqual(plants.map(({ id, footprint }) => ({ id, footprint })))
+
+    for (const key of ['42,22', '44,26', '55,22', '57,26']) {
+      expect(WORLD.grid.blocked.has(key), `throne plant ${key}`).toBe(true)
+    }
+    for (let x = 47; x <= 52; x += 1) {
+      expect(WORLD.grid.blocked.has(`${x},22`), `central throne approach ${x},22`).toBe(false)
+    }
+
+    const centralRoute = findPath(WORLD.grid, { x: 50, y: 26 }, { x: 50, y: 18 })
+    expect(centralRoute).not.toBeNull()
+    expect(centralRoute?.every(({ x }) => x >= 47 && x <= 52)).toBe(true)
+  })
+
+  it('keeps the normal hero anchor north of the blocked south-gate crown', () => {
+    const crown = WORLD.collisionRegions.find(({ id }) => id === 'south-gate-crown')
+    expect(crown?.footprint).toEqual({ x: 1536, y: 1666, width: 128, height: 94 })
+    expect(WORLD.grid.blocked.has('50,51')).toBe(false)
+    for (const key of ['50,52', '50,53', '50,54']) {
+      expect(WORLD.grid.blocked.has(key), `gate crown ${key}`).toBe(true)
+    }
+  })
+
   it('keeps the painted upper edge of the east lower door clear for an exact hall return', () => {
     expect(WORLD.grid.blocked.has('67,32')).toBe(false)
     expect(lowerPortalTargetCell({ x: 2208, y: 1041 }, { x: 2300, y: 1100 })).toEqual({ x: 67, y: 32 })
   })
 
   it('instantiates only rendered props and keeps collision region ids unique', () => {
-    expect(WORLD.objects.map(({ id }) => id)).toEqual(['hall-table', 'closed-south-gate'])
+    expect(WORLD.objects.map(({ id }) => id)).toEqual([
+      'hall-table',
+      'hall-throne-plant-west',
+      'hall-throne-plant-east',
+      'closed-south-gate',
+    ])
     expect(WORLD.objects.filter(({ visualMode }) => visualMode === 'foreground').map(({ id }) => id)).toEqual([
       'closed-south-gate',
     ])
@@ -248,6 +317,7 @@ describe('WORLD', () => {
       )
       expect(object.anchor).toEqual(castleProps.anchor)
       if (object.id === 'hall-table') expect(object.drawSize).toEqual({ width: 440, height: 440 })
+      else if (object.id.startsWith('hall-throne-plant')) expect(object.drawSize).toEqual({ width: 80, height: 128 })
       else expect(object.drawSize).toEqual(castleProps.drawSize)
       expect(object.worldPosition).toEqual({
         x: object.footprint.x + object.footprint.width / 2,
@@ -284,8 +354,10 @@ describe('WORLD', () => {
       }
     }
 
-    expect(WORLD.grid.blocked.has('50,53')).toBe(false)
-    expect(WORLD.grid.blocked.has('50,54')).toBe(false)
+    expect(WORLD.grid.blocked.has('50,51')).toBe(false)
+    expect(WORLD.grid.blocked.has('50,52')).toBe(true)
+    expect(WORLD.grid.blocked.has('50,53')).toBe(true)
+    expect(WORLD.grid.blocked.has('50,54')).toBe(true)
   })
 
   it('opens every accepted portal corridor and reaches all five NPC interaction cells', () => {

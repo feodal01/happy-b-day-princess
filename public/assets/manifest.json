@@ -85,7 +85,7 @@
     {
       "id": "castle-base",
       "kind": "image",
-      "src": "/assets/world/castle-base.png",
+      "src": "/assets/world/castle-base-cleaned.png",
       "width": 3200,
       "height": 2000,
       "columns": 1,
@@ -96,7 +96,7 @@
       "frameIds": [["complete-castle-floor"]],
       "anchor": { "x": 0, "y": 0, "semantic": "top-left" },
       "drawSize": { "width": 3200, "height": 2000 },
-      "alpha": false,
+      "alpha": true,
       "critical": true
     },
     {
@@ -121,7 +121,7 @@
         ["display-cabinet", "plant-cluster", "fountain", "candle-cluster"],
         ["foreground-wall-cap-west", "interior-double-door", "foreground-wall-cap-east", "closed-south-gate"]
       ],
-      "dynamicPropFrameIds": ["hall-table"],
+      "dynamicPropFrameIds": ["hall-table", "plant-cluster"],
       "foregroundOnlyFrameIds": ["closed-south-gate"],
       "bakedReferenceFrameIds": [
         "throne-pair",
@@ -132,7 +132,6 @@
         "column-pair",
         "gallery-sofa",
         "display-cabinet",
-        "plant-cluster",
         "fountain",
         "candle-cluster",
         "foreground-wall-cap-west",

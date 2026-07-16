@@ -545,7 +545,7 @@ describe('GameCanvas quest synchronization', () => {
 
     raf.flush(0)
     const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
-    expect(canvas).toHaveAttribute('data-hero-cell', '50,53')
+    expect(canvas).toHaveAttribute('data-hero-cell', '50,51')
     expect(canvas).toHaveAttribute('data-camera', '960.00,1280.00,1.00')
     expect(canvas).toHaveAttribute('data-runtime-mode', 'reveal')
     expect(canvas).toHaveAttribute('data-hovered-character', '')
@@ -626,6 +626,32 @@ describe('GameCanvas quest synchronization', () => {
 })
 
 describe('renderGameFrame', () => {
+  it('draws exactly two symmetric throne-entrance plants from the approved transparent atlas subrect', () => {
+    const { context, drawImage } = recordingCanvasContext()
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+
+    renderGameFrame(context, assets, runtime.snapshot(), stateFor({ phase: 'explore' }), {
+      hoveredCharacterId: null,
+      devicePixelRatio: 1,
+    })
+
+    const plantCalls = drawImage.mock.calls.filter(
+      ([image, sourceX, sourceY, sourceWidth, sourceHeight]) =>
+        image === assets.images['castle-props'] &&
+        sourceX === 352 &&
+        sourceY === 528 &&
+        sourceWidth === 80 &&
+        sourceHeight === 128,
+    )
+    expect(plantCalls).toEqual([
+      [assets.images['castle-props'], 352, 528, 80, 128, 1352, 722, 80, 128],
+      [assets.images['castle-props'], 352, 528, 80, 128, 1768, 722, 80, 128],
+    ])
+    const firstActorIndex = drawImage.mock.calls.findIndex(([image]) => image === assets.images.panda)
+    expect(drawImage.mock.calls.indexOf(plantCalls[0])).toBeLessThan(firstActorIndex)
+    expect(drawImage.mock.calls.indexOf(plantCalls[1])).toBeLessThan(firstActorIndex)
+  })
+
   it('draws Lena and Zhenya at their manifest destination sizes without renderer overrides', () => {
     const { context, drawImage } = recordingCanvasContext()
     const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
@@ -779,11 +805,12 @@ describe('renderGameFrame', () => {
     expect(context.imageSmoothingEnabled).toBe(false)
     expect(drawImage.mock.calls[0][0]).toBe(assets.images['castle-base'])
     const propCalls = drawImage.mock.calls.filter(([image]) => image === assets.images['castle-props'])
-    expect(propCalls).toHaveLength(2)
+    expect(propCalls).toHaveLength(4)
     const firstActorIndex = drawImage.mock.calls.findIndex(([image]) => image === assets.images.panda)
-    const tableIndex = drawImage.mock.calls.indexOf(propCalls[0])
-    const firstForegroundIndex = drawImage.mock.calls.indexOf(propCalls[1])
-    expect(tableIndex).toBeLessThan(firstActorIndex)
+    for (const prop of propCalls.slice(0, 3)) {
+      expect(drawImage.mock.calls.indexOf(prop)).toBeLessThan(firstActorIndex)
+    }
+    const firstForegroundIndex = drawImage.mock.calls.indexOf(propCalls[3])
     expect(firstForegroundIndex).toBeGreaterThan(firstActorIndex)
   })
 

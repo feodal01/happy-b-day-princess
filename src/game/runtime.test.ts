@@ -94,10 +94,15 @@ describe('createGameRuntime movement', () => {
 
   it('reports the permanently closed south gate without creating a path', () => {
     const runtime = createGameRuntime()
-    expect(runtime.requestFloorTarget({ x: 1600, y: 1900 })).toEqual({
-      accepted: false,
-      event: { type: 'GATE_CLICKED' },
-    })
+    for (const point of [
+      { x: 1600, y: 1680 },
+      { x: 1600, y: 1900 },
+    ]) {
+      expect(runtime.requestFloorTarget(point)).toEqual({
+        accepted: false,
+        event: { type: 'GATE_CLICKED' },
+      })
+    }
     expect(runtime.snapshot().path).toEqual([])
   })
 
@@ -135,11 +140,11 @@ describe('createGameRuntime cut scenes', () => {
     expect(initial).toMatchObject({
       mode: 'intro-entry',
       movementLocked: true,
-      hero: { position: { x: 1600, y: 1988 }, direction: 'up', moving: false },
+      hero: { position: { x: 1600, y: 2144 }, direction: 'up', moving: false },
       cameraScale: 0.88,
       introEntry: { stage: 'opening', progress: 0, gateOpenness: 0, finished: false },
     })
-    expect(runtime.requestFloorTarget({ x: 1600, y: 1710 })).toEqual({ accepted: false })
+    expect(runtime.requestFloorTarget(WORLD.heroStart)).toEqual({ accepted: false })
     expect(runtime.requestCharacterInteraction('fry')).toEqual({ accepted: false })
 
     runtime.update(300)
@@ -153,12 +158,27 @@ describe('createGameRuntime cut scenes', () => {
     const entering = runtime.snapshot()
     expect(entering.introEntry).toMatchObject({ stage: 'entering', gateOpenness: 1, finished: false })
     expect(entering.hero.moving).toBe(true)
-    expect(entering.hero.position.y).toBeLessThan(1988)
+    expect(entering.hero.position.y).toBeLessThan(2144)
     expect(entering.hero.position.y).toBeGreaterThan(WORLD.heroStart.y)
 
     const progressBeforeRepeat = entering.introEntry?.progress
     runtime.startIntroEntry(false)
     expect(runtime.snapshot().introEntry?.progress).toBe(progressBeforeRepeat)
+  })
+
+  it('keeps Ksyusha clear of the closed gate crown and intro Zhenya', () => {
+    const runtime = createGameRuntime()
+    const snapshot = runtime.snapshot()
+    const hero = snapshot.hero.position
+    const zhenya = snapshot.npcs.zhenya.position
+
+    expect(hero).toEqual({ x: 1600, y: 1648 })
+    expect(Math.abs(hero.x - zhenya.x) >= 102 || Math.abs(hero.y - zhenya.y) >= 136).toBe(true)
+
+    runtime.startIntroEntry(false)
+    const outside = runtime.snapshot().hero.position
+    expect(outside.y).toBeGreaterThan(2000)
+    expect(outside.y).toBeGreaterThan(1818 + 135)
   })
 
   it('closes the gate before finishing entry exactly once at the normal exploration anchor', () => {
