@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { CharacterId } from '../quest/types'
 import { findPath } from './navigation'
-import { WORLD } from './world'
+import { lowerPortalTargetCell, WORLD } from './world'
 
 interface ManifestRoom {
   x: number
@@ -190,6 +190,36 @@ describe('WORLD', () => {
       expect(gift.right, `${gift.id} right`).toBeLessThanOrEqual(tableBounds.right)
       expect(gift.bottom, `${gift.id} bottom`).toBeLessThanOrEqual(tableBounds.bottom)
     }
+  })
+
+  it('uses the measured table silhouette instead of the transparent render frame', () => {
+    const newlyWalkable = ['45,37', '54,37', '50,33', '50,42', '46,34', '53,34', '46,41', '53,41']
+    const stillBlocked = ['50,37', '47,34', '52,34', '48,41', '51,41']
+
+    for (const key of newlyWalkable) {
+      expect(WORLD.grid.blocked.has(key), `table fringe ${key}`).toBe(false)
+    }
+    for (const key of stillBlocked) {
+      expect(WORLD.grid.blocked.has(key), `table silhouette ${key}`).toBe(true)
+    }
+
+    const tableCenterCell = {
+      x: Math.floor(WORLD.tableCenter.x / WORLD.cellSize),
+      y: Math.floor(WORLD.tableCenter.y / WORLD.cellSize),
+    }
+    expect(WORLD.grid.blocked.has(`${tableCenterCell.x},${tableCenterCell.y}`)).toBe(true)
+
+    const tableCollisionIds = WORLD.collisionRegions
+      .map(({ id }) => id)
+      .filter((id) => id.startsWith('hall-table'))
+    expect(tableCollisionIds).toEqual(['hall-table-top', 'hall-table-body', 'hall-table-base'])
+    expect(tableCollisionIds).not.toContain('hall-table')
+    expect(new Set(tableCollisionIds)).toHaveLength(3)
+  })
+
+  it('keeps the painted upper edge of the east lower door clear for an exact hall return', () => {
+    expect(WORLD.grid.blocked.has('67,32')).toBe(false)
+    expect(lowerPortalTargetCell({ x: 2208, y: 1041 }, { x: 2300, y: 1100 })).toEqual({ x: 67, y: 32 })
   })
 
   it('instantiates only rendered props and keeps collision region ids unique', () => {

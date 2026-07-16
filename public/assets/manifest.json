@@ -182,7 +182,7 @@
         ["talk-0", "talk-1", "talk-2", "talk-3"]
       ],
       "anchor": { "x": 0.5, "y": 0.96875, "semantic": "between-feet" },
-      "drawSize": { "width": 86, "height": 114 },
+      "drawSize": { "width": 99, "height": 132 },
       "alpha": true,
       "critical": true
     },
@@ -243,7 +243,7 @@
         ["north-walk-0", "north-walk-1", "north-walk-2", "north-walk-3"]
       ],
       "anchor": { "x": 0.5, "y": 0.96875, "semantic": "between-feet" },
-      "drawSize": { "width": 86, "height": 114 },
+      "drawSize": { "width": 102, "height": 136 },
       "alpha": true,
       "critical": true
     },

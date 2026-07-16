@@ -27,7 +27,7 @@ Interaction-only accent: hover glow `#f3ce78`.
 | Throne/hall boundary | `y=620` |
 | Side-room split | `y=740` (`37%`) |
 | Upper side portals | `door-library: x=992, y=620–718`; `door-mirror-gallery: x=2208, y=620–718` |
-| Lower side portals | `door-winter-garden: x=992, y=1068–1164`; `door-fireplace: x=2208, y=1068–1164` |
+| Lower side portals | `door-winter-garden: x=992, y=1040–1164`; `door-fireplace: x=2208, y=1040–1164` |
 | Throne portal | `door-throne: y=620, x=1490–1710` |
 | Source-to-world art scale | `2` |
 | Raster scaling | `image-rendering: pixelated` |
@@ -45,9 +45,10 @@ The minimum supported viewport is `1280 × 720`; the reference viewport is `1440
 - `public/assets/manifest.json` is the source of truth for dimensions, grid geometry, frame names, anchors, and draw sizes.
 - `world.geometry.doors` in the manifest is the source of truth for all five portal IDs, connected rooms, orientation, wall coordinate, and exact `from`/`to` spans.
 - Source rectangles are always derived as `x = column × frame.width`, `y = row × frame.height`; hard-coded ad hoc rectangles are forbidden.
-- Character draw sizes are Ksyusha `101×135`, Lena/Zhenya `86×114`, Panda `100×114`, and Fry/Jessie `99×99`; all preserve their between-feet anchors.
+- Character draw sizes are optically normalized from each source silhouette: Ksyusha `101×135`, Lena `99×132`, Zhenya `102×136`, Panda `100×114`, and Fry/Jessie `99×99`; all preserve their between-feet anchors.
 - Gifts draw at `84×84` from a center anchor and their positions are the measured centers of the five table pads.
 - `WORLD.objects` contains only the rendered hall table and closed south gate. Raster-aligned collision regions independently describe baked furniture and foliage.
+- Render bounds and collision bounds are intentionally independent for transparent prop frames: the hall table keeps its `440×440` draw frame, while three measured collision strips follow only its opaque silhouette.
 - The closed south gate is the only foreground castle-prop frame used at runtime. The wall-cap frames remain atlas references and are never instantiated.
 - Keyed atlases are RGBA PNGs with transparent corners. Opaque world and title images are RGB PNGs.
 - The base and title images use deterministic center crops and nearest-neighbor scaling. Sprite sheets use nearest-neighbor fitting within each declared cell.

@@ -15,7 +15,7 @@
 - Keep all five riddles, character-to-gift assignments, free completion order, reveal timeline, and finale-after-five reducer behavior unchanged.
 - Keep the south entrance closed during ordinary exploration.
 - Use `CELL_SIZE = 32`, integer destination sizes, stable between-feet anchors, and `image-rendering: pixelated`.
-- Use one global actor scale of 1.30: Ksyusha 101×135, Lena/Zhenya 86×114, Panda 100×114, Fry/Jessie 99×99.
+- Optically normalize each visible actor silhouette while preserving between-feet anchors: Ksyusha 101×135, Lena 99×132, Zhenya 102×136, Panda 100×114, Fry/Jessie 99×99.
 - Render gifts at 84×84 with a center anchor and place their centers on the five measured table pads.
 - Validate the final game at both 1440×900 and 1280×720.
 
@@ -263,18 +263,20 @@ export interface CollisionRegion {
   footprint: Rect
 }
 
-export const HERO_FOOT_BOX = { halfWidth: 8, top: 6, bottom: 6 } as const
+export const HERO_FOOT_BOX = { halfWidth: 8, top: 6, bottom: 4 } as const
 ```
 
 Keep only `hall-table` and `closed-south-gate` in `OBJECTS`. Add the measured collision data:
 
 ```ts
 const COLLISION_REGIONS = [
-  { id: 'hall-table', roomId: 'grand-hall', footprint: { x: 1380, y: 990, width: 440, height: 440 } },
+  { id: 'hall-table-top', roomId: 'grand-hall', footprint: { x: 1526, y: 1086, width: 150, height: 45 } },
+  { id: 'hall-table-body', roomId: 'grand-hall', footprint: { x: 1464, y: 1131, width: 272, height: 191 } },
+  { id: 'hall-table-base', roomId: 'grand-hall', footprint: { x: 1552, y: 1322, width: 97, height: 11 } },
   { id: 'hall-north-topiary-west', roomId: 'grand-hall', footprint: { x: 1056, y: 660, width: 144, height: 140 } },
   { id: 'hall-north-topiary-east', roomId: 'grand-hall', footprint: { x: 2008, y: 660, width: 144, height: 140 } },
   { id: 'hall-console-west', roomId: 'grand-hall', footprint: { x: 1048, y: 802, width: 134, height: 278 } },
-  { id: 'hall-console-east', roomId: 'grand-hall', footprint: { x: 2016, y: 802, width: 140, height: 278 } },
+  { id: 'hall-console-east', roomId: 'grand-hall', footprint: { x: 2016, y: 802, width: 132, height: 278 } },
   { id: 'hall-south-topiary-west', roomId: 'grand-hall', footprint: { x: 1036, y: 1294, width: 120, height: 294 } },
   { id: 'hall-south-topiary-east', roomId: 'grand-hall', footprint: { x: 2044, y: 1294, width: 120, height: 294 } },
 
@@ -601,9 +603,10 @@ Do not add a conditional renderer skip for the two bad caps; their absence from 
 In `docs/design/design-system.md`, replace the old scale and prop-policy statements with:
 
 ```markdown
-- Character draw sizes are Ksyusha `101×135`, Lena/Zhenya `86×114`, Panda `100×114`, and Fry/Jessie `99×99`; all preserve their between-feet anchors.
+- Character draw sizes are optically normalized from each source silhouette: Ksyusha `101×135`, Lena `99×132`, Zhenya `102×136`, Panda `100×114`, and Fry/Jessie `99×99`; all preserve their between-feet anchors.
 - Gifts draw at `84×84` from a center anchor and their positions are the measured centers of the five table pads.
 - `WORLD.objects` contains only the rendered hall table and closed south gate. Raster-aligned collision regions independently describe baked furniture and foliage.
+- The hall table keeps a transparent `440×440` render frame while three measured collision strips follow only its opaque silhouette.
 - The closed south gate is the only foreground castle-prop frame used at runtime. The wall-cap frames remain atlas references and are never instantiated.
 ```
 
@@ -740,7 +743,7 @@ Open and compare the six new/updated room frames at both viewport sizes. Record 
 | Lower side doors | Closed | Existing painted openings accept center and edge clicks; no new threshold art was added. |
 | NPC placement | Closed | Jessie stands on open garden floor and Lena stands on the circular gallery rug. |
 | Gift alignment | Closed | Five 84×84 gift centers match the five round table pads. |
-| Character scale | Closed | All actors use the approved 1.30 global scale with stable foot anchors. |
+| Character scale | Closed | Optical silhouette normalization uses Ksyusha 101×135, Lena 99×132, Zhenya 102×136, Panda 100×114, and Fry/Jessie 99×99 with stable foot anchors. |
 | Foreground panels | Closed | Only the south gate remains a foreground castle prop; Panda/Lena entrances are unobstructed. |
 | Quest regression | Closed | Five gifts open in a non-list order and the finale appears only after the fifth unique gift. |
 ```

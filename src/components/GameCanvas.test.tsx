@@ -291,7 +291,7 @@ describe('GameCanvas quest synchronization', () => {
     expect(callbacks.onCharacterReached).toHaveBeenCalledWith('fry')
   })
 
-  it('sizes the hovered Lena hotspot from the enlarged manifest geometry', () => {
+  it('sizes the Lena and Zhenya hotspots from their optically normalized manifest geometry', () => {
     const runtimeSnapshot = snapshot({ cameraScale: 0.8 })
     const fake = fakeRuntime(runtimeSnapshot)
     render(
@@ -300,11 +300,17 @@ describe('GameCanvas quest synchronization', () => {
 
     const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
     const lenaHotspot = screen.getByRole('button', { name: 'Поговорить с Леной' })
+    const zhenyaHotspot = screen.getByRole('button', { name: 'Поговорить с Женей' })
     act(() => lenaHotspot.focus())
 
     expect(canvas).toHaveAttribute('data-hovered-character', 'lena')
-    expect(lenaHotspot.style.width).toBe(`${(86 + 36) * runtimeSnapshot.cameraScale}px`)
-    expect(lenaHotspot.style.height).toBe(`${(114 + 30) * runtimeSnapshot.cameraScale}px`)
+    expect(lenaHotspot.style.width).toBe(`${(99 + 36) * runtimeSnapshot.cameraScale}px`)
+    expect(lenaHotspot.style.height).toBe(`${(132 + 30) * runtimeSnapshot.cameraScale}px`)
+
+    act(() => zhenyaHotspot.focus())
+    expect(canvas).toHaveAttribute('data-hovered-character', 'zhenya')
+    expect(zhenyaHotspot.style.width).toBe(`${(102 + 36) * runtimeSnapshot.cameraScale}px`)
+    expect(zhenyaHotspot.style.height).toBe(`${(136 + 30) * runtimeSnapshot.cameraScale}px`)
   })
 
   it('keeps transparent hotspots keyboard-only so Canvas owns the primary pointer flow', () => {
@@ -620,6 +626,21 @@ describe('GameCanvas quest synchronization', () => {
 })
 
 describe('renderGameFrame', () => {
+  it('draws Lena and Zhenya at their manifest destination sizes without renderer overrides', () => {
+    const { context, drawImage } = recordingCanvasContext()
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+
+    renderGameFrame(context, assets, runtime.snapshot(), stateFor({ phase: 'explore' }), {
+      hoveredCharacterId: null,
+      devicePixelRatio: 1,
+    })
+
+    const lenaCall = drawImage.mock.calls.find(([image]) => image === assets.images.lena)
+    const zhenyaCall = drawImage.mock.calls.find(([image]) => image === assets.images.zhenya)
+    expect(lenaCall?.slice(-2)).toEqual([99, 132])
+    expect(zhenyaCall?.slice(-2)).toEqual([102, 136])
+  })
+
   it('preserves the exact single-composite closed south gate', () => {
     const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
     const { context, drawImage } = recordingCanvasContext()

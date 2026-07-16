@@ -121,6 +121,21 @@ const clickWorld = async (page: Page, worldPoint: { x: number; y: number }): Pro
   await page.mouse.click(point.x, point.y)
 }
 
+const expectBlockedWorldPoint = async (
+  page: Page,
+  label: string,
+  worldPoint: { x: number; y: number },
+): Promise<void> => {
+  const canvas = canvasFor(page)
+  const blockedMark = page.getByTestId('path-blocked-mark')
+  await expect(blockedMark, `${label}: previous blocked marker cleared`).toHaveCount(0)
+  const before = await canvas.getAttribute('data-hero-cell')
+  if (before === null) throw new Error(`${label}: Canvas did not expose data-hero-cell`)
+  await clickWorld(page, worldPoint)
+  await expect(blockedMark, `${label}: blocked marker`).toBeVisible()
+  await expect(canvas, `${label}: hero cell unchanged`).toHaveAttribute('data-hero-cell', before)
+}
+
 const moveToCell = async (page: Page, target: Cell): Promise<void> => {
   const canvas = canvasFor(page)
   for (let segment = 0; segment < 40; segment += 1) {
@@ -294,6 +309,35 @@ test('painted lower door edges route through the matching openings', async ({ pa
   await clickWorld(page, { x: 2208, y: 1163 })
   await expect(canvas).toHaveAttribute('data-hero-cell', '70,35', { timeout: 20_000 })
   await expect(page.locator('.game-canvas [role="status"]')).toHaveText('Текущая комната: Каминная')
+
+  await clickWorld(page, { x: 2208, y: 1041 })
+  await expect(canvas).toHaveAttribute('data-hero-cell', '67,32', { timeout: 20_000 })
+  await expect(page.locator('.game-canvas [role="status"]')).toHaveText('Текущая комната: Парадный холл')
+})
+
+test('real Canvas blocks named raster obstacles and reaches the exact table fringe', async ({ page }) => {
+  await page.goto('/')
+  await startStory(page)
+  const canvas = canvasFor(page)
+
+  await moveToCell(page, { x: 45, y: 37 })
+  await expect(canvas).toHaveAttribute('data-hero-cell', '45,37')
+  await expectBlockedWorldPoint(page, 'visible table center', WORLD.tableCenter)
+
+  await moveToCell(page, { x: 40, y: 29 })
+  await expectBlockedWorldPoint(page, 'hall console', { x: 1100, y: 900 })
+
+  await moveToCell(page, { x: 28, y: 40 })
+  await expectBlockedWorldPoint(page, 'garden foliage', { x: 700, y: 1000 })
+
+  await moveToCell(page, { x: 50, y: 18 })
+  await expectBlockedWorldPoint(page, 'throne bench', { x: 1400, y: 420 })
+
+  await moveToCell(page, { x: 78, y: 19 })
+  await expectBlockedWorldPoint(page, 'mirror chaise', { x: 2950, y: 550 })
+
+  await moveToCell(page, { x: 79, y: 47 })
+  await expectBlockedWorldPoint(page, 'fireplace low table', { x: 2760, y: 1480 })
 })
 
 test('completes the free-order Canvas quest, stays, repeats, and reloads without persistence', async ({ page }, testInfo) => {
@@ -354,11 +398,11 @@ test('completes the free-order Canvas quest, stays, repeats, and reloads without
   await page.getByRole('button', { name: 'Мне нужно подумать' }).click()
   await expect(page.locator('.progress-plaque')).toHaveText('Раскрыто тайн: 0 из 5')
 
+  await moveToCell(page, { x: 45, y: 37 })
+  await expectBlockedWorldPoint(page, 'visible table center in the full quest', WORLD.tableCenter)
+
   await moveToCell(page, { x: 50, y: 50 })
   const beforeBlocked = await canvas.getAttribute('data-hero-cell')
-  await clickWorld(page, { x: WORLD.tableCenter.x, y: 1380 })
-  await expect(page.getByTestId('path-blocked-mark')).toBeVisible()
-  await expect(canvas).toHaveAttribute('data-hero-cell', beforeBlocked ?? '')
   await clickWorld(page, { x: 1600, y: 1900 })
   await expect(page.getByText('За воротами подождёт обычный мир — сегодня все дороги ведут к тайнам замка')).toBeVisible()
   await expect(canvas).toHaveAttribute('data-hero-cell', beforeBlocked ?? '')

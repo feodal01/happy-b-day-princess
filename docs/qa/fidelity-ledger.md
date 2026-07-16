@@ -26,15 +26,16 @@
 | Пятый reveal | [`final-reveal-1440x900.png`](final-reveal-1440x900.png) | [`final-reveal-1280x720.png`](final-reveal-1280x720.png) |
 | Финальное поздравление | [`finale-1440x900.png`](finale-1440x900.png) | [`finale-1280x720.png`](finale-1280x720.png) |
 
-## Закрытые находки Task 5
+## Закрытые находки Task 5 и Task 6
 
 | Finding | Status | Evidence |
 |---|---|---|
-| Collision vs raster | Closed | Ksyusha cannot enter hall consoles, garden beds, fireplace wall/furniture, mirror furniture, throne furniture, or south walls. |
-| Lower side doors | Closed | Existing painted openings accept center and edge clicks; no new threshold art was added. |
+| Collision vs raster | Closed | Exact real-Canvas clicks leave Ksyusha's cell unchanged at hall consoles, garden foliage, throne furniture, mirror chaise, fireplace low table, and the visible table center. |
+| Table collision | Closed | The transparent `440×440` render frame is independent of three measured opaque-silhouette strips; fringe cell `45,37` is reachable while the visible center remains blocked. |
+| Lower side doors | Closed | Existing painted openings accept center and edge clicks; the east upper-edge return lands at exact cell `67,32`; no new threshold art was added. |
 | NPC placement | Closed | Jessie stands on open garden floor and Lena stands on the circular gallery rug. |
 | Gift alignment | Closed | Five 84×84 gift centers match the five round table pads. |
-| Character scale | Closed | All actors use the approved 1.30 global scale with stable foot anchors. |
+| Character scale | Closed | Optical silhouette normalization uses Ksyusha `101×135`, Lena `99×132`, Zhenya `102×136`, Panda `100×114`, and Fry/Jessie `99×99`, with stable foot anchors. Refreshed `throne-*` and `mirror-*` frames at both viewports show Lena and Zhenya at a believable human scale beside Ksyusha without touching furniture. |
 | Foreground panels | Closed | Only the south gate remains a foreground castle prop; Panda/Lena entrances are unobstructed. |
 | Quest regression | Closed | Five gifts open in a non-list order and the finale appears only after the fifth unique gift. |
 

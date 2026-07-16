@@ -200,11 +200,13 @@ const OBJECTS = [
 ] as const satisfies readonly WorldObject[]
 
 const COLLISION_REGIONS = [
-  { id: 'hall-table', roomId: 'grand-hall', footprint: { x: 1380, y: 990, width: 440, height: 440 } },
+  { id: 'hall-table-top', roomId: 'grand-hall', footprint: { x: 1526, y: 1086, width: 150, height: 45 } },
+  { id: 'hall-table-body', roomId: 'grand-hall', footprint: { x: 1464, y: 1131, width: 272, height: 191 } },
+  { id: 'hall-table-base', roomId: 'grand-hall', footprint: { x: 1552, y: 1322, width: 97, height: 11 } },
   { id: 'hall-north-topiary-west', roomId: 'grand-hall', footprint: { x: 1056, y: 660, width: 144, height: 140 } },
   { id: 'hall-north-topiary-east', roomId: 'grand-hall', footprint: { x: 2008, y: 660, width: 144, height: 140 } },
   { id: 'hall-console-west', roomId: 'grand-hall', footprint: { x: 1048, y: 802, width: 134, height: 278 } },
-  { id: 'hall-console-east', roomId: 'grand-hall', footprint: { x: 2016, y: 802, width: 140, height: 278 } },
+  { id: 'hall-console-east', roomId: 'grand-hall', footprint: { x: 2016, y: 802, width: 132, height: 278 } },
   { id: 'hall-south-topiary-west', roomId: 'grand-hall', footprint: { x: 1036, y: 1294, width: 120, height: 294 } },
   { id: 'hall-south-topiary-east', roomId: 'grand-hall', footprint: { x: 2044, y: 1294, width: 120, height: 294 } },
 

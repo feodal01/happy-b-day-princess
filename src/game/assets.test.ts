@@ -59,8 +59,8 @@ describe('asset manifest contract', () => {
 
     expect(drawGeometry).toEqual({
       ksyusha: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 101, height: 135 } },
-      lena: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 86, height: 114 } },
-      zhenya: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 86, height: 114 } },
+      lena: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 99, height: 132 } },
+      zhenya: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 102, height: 136 } },
       panda: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 100, height: 114 } },
       fry: { anchor: { x: 0.5, y: 0.9583333333, semantic: 'between-feet' }, drawSize: { width: 99, height: 99 } },
       jessie: { anchor: { x: 0.5, y: 0.9583333333, semantic: 'between-feet' }, drawSize: { width: 99, height: 99 } },
