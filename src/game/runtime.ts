@@ -3,7 +3,7 @@ import { updateFollowCamera } from './camera'
 import type { Vec2 } from './geometry'
 import { findPath, type Cell } from './navigation'
 import { sampleReveal, type HeroDirection, type RevealSample } from './renderModel'
-import { WORLD, type RoomId } from './world'
+import { lowerPortalTargetCell, WORLD, type RoomId } from './world'
 
 export type RuntimeMode = 'idle' | 'moving' | 'intro-entry' | 'intro-exit' | 'reveal' | 'reveal-final'
 
@@ -422,7 +422,9 @@ export const createGameRuntime = ({ viewport: initialViewport = DEFAULT_VIEWPORT
     if (gate !== undefined && pointInRect(worldPoint, gate.footprint)) {
       return { accepted: false, event: { type: 'GATE_CLICKED' } }
     }
-    const nextPath = pathTo(heroPosition, cellForPoint(worldPoint))
+    const portalTarget = lowerPortalTargetCell(worldPoint, heroPosition)
+    const targetCell = portalTarget ?? cellForPoint(worldPoint)
+    const nextPath = pathTo(heroPosition, targetCell)
     if (nextPath === null) {
       return { accepted: false, event: { type: 'PATH_BLOCKED', worldPoint: copyPoint(worldPoint) } }
     }

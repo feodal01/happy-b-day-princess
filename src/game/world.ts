@@ -279,6 +279,31 @@ const cellCenter = (cell: Cell): Vec2 => ({ x: cell.x * CELL_SIZE + CELL_SIZE / 
 const rectContains = (rect: Rect, point: Vec2): boolean =>
   point.x >= rect.x && point.x < rect.x + rect.width && point.y >= rect.y && point.y < rect.y + rect.height
 
+const LOWER_PORTAL_HIT_AREAS = {
+  'door-winter-garden': { x: 970, y: 1040, width: 44, height: 124 },
+  'door-fireplace': { x: 2186, y: 1040, width: 44, height: 124 },
+} as const
+
+const portalCandidateRows = [32, 33, 34, 35] as const
+
+export const lowerPortalTargetCell = (worldPoint: Vec2, heroPosition: Vec2): Cell | null => {
+  const entry = Object.entries(LOWER_PORTAL_HIT_AREAS).find(([, hitArea]) => rectContains(hitArea, worldPoint))
+  if (entry === undefined) return null
+
+  const [portalId] = entry as [keyof typeof LOWER_PORTAL_HIT_AREAS, Rect]
+  const isWest = portalId === 'door-winter-garden'
+  const wallX = isWest ? 992 : 2208
+  const heroIsBeforeWall = heroPosition.x < wallX
+  const targetX = isWest ? (heroIsBeforeWall ? 32 : 29) : heroIsBeforeWall ? 70 : 67
+  const orderedRows = [...portalCandidateRows].sort((left, right) => {
+    const leftDistance = Math.abs(left * CELL_SIZE + CELL_SIZE / 2 - worldPoint.y)
+    const rightDistance = Math.abs(right * CELL_SIZE + CELL_SIZE / 2 - worldPoint.y)
+    return leftDistance - rightDistance
+  })
+  const targetY = orderedRows.find((y) => !WORLD.grid.blocked.has(`${targetX},${y}`))
+  return targetY === undefined ? null : { x: targetX, y: targetY }
+}
+
 const navigationFootprint = (center: Vec2): Rect => ({
   x: center.x - HERO_FOOT_BOX.halfWidth,
   y: center.y - HERO_FOOT_BOX.top,

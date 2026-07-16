@@ -72,6 +72,26 @@ describe('createGameRuntime movement', () => {
     expect(runtime.snapshot().path).toEqual([])
   })
 
+  it.each([
+    ['door-winter-garden', { x: 992, y: 1041 }],
+    ['door-winter-garden', { x: 992, y: 1163 }],
+    ['door-fireplace', { x: 2208, y: 1041 }],
+    ['door-fireplace', { x: 2208, y: 1163 }],
+  ] as const)('accepts a click on the painted edge of %s', (_id, point) => {
+    const runtime = createGameRuntime()
+    expect(runtime.requestFloorTarget(point)).toEqual({ accepted: true })
+    expect(runtime.snapshot().path.length).toBeGreaterThan(1)
+  })
+
+  it('does not snap a blocked furniture click to nearby floor', () => {
+    const runtime = createGameRuntime()
+    const point = { x: 2800, y: 1100 }
+    expect(runtime.requestFloorTarget(point)).toEqual({
+      accepted: false,
+      event: { type: 'PATH_BLOCKED', worldPoint: point },
+    })
+  })
+
   it('reports the permanently closed south gate without creating a path', () => {
     const runtime = createGameRuntime()
     expect(runtime.requestFloorTarget({ x: 1600, y: 1900 })).toEqual({
