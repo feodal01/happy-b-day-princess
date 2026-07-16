@@ -189,6 +189,21 @@ const clickCharacter = async (page: Page, id: CharacterId): Promise<void> => {
   await page.mouse.click(point.x, point.y)
 }
 
+const clickGift = async (page: Page, id: CharacterId): Promise<void> => {
+  const hotspot = page.getByRole('button', {
+    name: `Осмотреть подарок хранителя: ${QUEST_CONTENT[id].name}`,
+  })
+  await expect(hotspot).toBeVisible()
+  const [hotspotBox, giftPoint] = await Promise.all([
+    hotspot.boundingBox(),
+    screenPointForWorld(page, WORLD.gifts[id].position),
+  ])
+  if (hotspotBox === null) throw new Error(`Gift hotspot ${id} has no bounding box`)
+  expect(hotspotBox.x + hotspotBox.width / 2).toBeCloseTo(giftPoint.x, 0)
+  expect(hotspotBox.y + hotspotBox.height / 2).toBeCloseTo(giftPoint.y, 0)
+  await clickWorld(page, WORLD.gifts[id].position)
+}
+
 const startStory = async (page: Page): Promise<void> => {
   const title = page.locator('.title-screen')
   await expect(title).toBeVisible()
@@ -196,11 +211,40 @@ const startStory = async (page: Page): Promise<void> => {
   await expect(title.locator('h1 span')).toHaveText(['Ксюша и', 'Замок пяти тайн'])
   await expect(page.getByRole('button', { name: 'Войти в сказку' })).toBeVisible()
   await expect(title.locator('h1, button')).toHaveCount(2)
+  const exactOutsideStart = page.waitForFunction(
+    () => {
+      const castleCanvas = document.querySelector('canvas[aria-label="Сказочный замок"]')
+      return (
+        castleCanvas?.getAttribute('data-runtime-mode') === 'intro-entry' &&
+        castleCanvas.getAttribute('data-entry-stage') === 'opening' &&
+        castleCanvas.getAttribute('data-hero-cell') === '50,67'
+      )
+    },
+    undefined,
+    { polling: 'raf', timeout: 15_000 },
+  )
   await page.getByRole('button', { name: 'Войти в сказку' }).click()
+  const outsideStartHandle = await exactOutsideStart
+  await outsideStartHandle.dispose()
 
   const canvas = canvasFor(page)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(canvas).toHaveAttribute('data-runtime-mode', 'intro-entry')
+  const entryCaptureReady = page.waitForFunction(
+    ({ startRow }) => {
+      const castleCanvas = document.querySelector('canvas[aria-label="Сказочный замок"]')
+      if (castleCanvas === null) return false
+      const heroRow = Number(castleCanvas.getAttribute('data-hero-cell')?.split(',')[1])
+      return (
+        castleCanvas.getAttribute('data-entry-stage') === 'entering' &&
+        Number(castleCanvas.getAttribute('data-gate-openness')) === 1 &&
+        heroRow <= 61 &&
+        heroRow > startRow
+      )
+    },
+    { startRow: Math.floor(WORLD.heroStart.y / WORLD.cellSize) },
+    { polling: 'raf', timeout: 15_000 },
+  )
   await expect
     .poll(async () => {
       const progress = Number(await canvas.getAttribute('data-entry-progress'))
@@ -213,8 +257,10 @@ const startStory = async (page: Page): Promise<void> => {
         gateOpenness === 1 &&
         heroCell.y > Math.floor(WORLD.heroStart.y / WORLD.cellSize)
       )
-    })
+    }, { intervals: [25, 50, 100], timeout: 15_000 })
     .toBe(true)
+  const captureHandle = await entryCaptureReady
+  await captureHandle.dispose()
   const entryViewport = page.viewportSize()!
   await page.screenshot({
     path: resolve(process.cwd(), `docs/qa/entry-${entryViewport.width}x${entryViewport.height}.png`),
@@ -260,6 +306,14 @@ const revealCharacter = async (
   await expect(page.locator('.progress-plaque')).toHaveText(`Раскрыто тайн: ${alreadyOpen.length} из 5`)
   await expect(canvas).toHaveAttribute('data-gift-states', expectedGiftStates(alreadyOpen))
   await success.click({ position: { x: 90, y: 80 } })
+  const revealButton = page.getByRole('button', { name: 'Раскрыть подарок' })
+  await expect(revealButton).toBeVisible()
+  await page.waitForTimeout(900)
+  await expect(success).toBeVisible()
+  await expect(revealButton).toBeVisible()
+  await expect(page.locator('.progress-plaque')).toHaveText(`Раскрыто тайн: ${alreadyOpen.length} из 5`)
+  await expect(canvas).toHaveAttribute('data-gift-states', expectedGiftStates(alreadyOpen))
+  await revealButton.click()
   await expect(canvas).toHaveAttribute('data-reveal-label', QUEST_CONTENT[id].giftLabel)
   await expect(canvas).toHaveAttribute('data-runtime-mode', isFinal ? 'reveal-final' : 'reveal')
   if (isFinal) {
@@ -280,6 +334,17 @@ const revealCharacter = async (
   await expect(page.locator('.progress-plaque')).toHaveText(`Раскрыто тайн: ${nextOpen.length} из 5`, { timeout: 12_000 })
   await expect(canvas).toHaveAttribute('data-gift-states', expectedGiftStates(nextOpen))
   await expect(canvas).toHaveAttribute('data-reveal-label', '')
+  const giftInfo = page.getByRole('dialog', { name: 'Тайна раскрыта!' })
+  await expect(giftInfo).toBeVisible()
+  await expect(giftInfo.getByText(QUEST_CONTENT[id].giftLabel, { exact: true })).toBeVisible()
+  await page.waitForTimeout(1_200)
+  await expect(giftInfo).toBeVisible()
+  await expect(giftInfo.getByText(QUEST_CONTENT[id].giftLabel, { exact: true })).toBeVisible()
+  const finale = page.getByRole('dialog', { name: 'Ксюша, с днём рождения, моя принцесса!' })
+  await expect(finale).toHaveCount(0)
+  await giftInfo.getByRole('button', { name: 'Продолжить' }).click()
+  if (isFinal) await expect(finale).toBeVisible()
+  else await expect(finale).toHaveCount(0)
 }
 
 const verifyAudit = (audit: Audit): void => {
@@ -327,6 +392,20 @@ test('real Canvas blocks named raster obstacles and reaches the exact table frin
   await moveToCell(page, { x: 40, y: 29 })
   await expectBlockedWorldPoint(page, 'hall console', { x: 1100, y: 900 })
 
+  for (const clearedCell of [
+    { x: 34, y: 21 },
+    { x: 35, y: 24 },
+    { x: 64, y: 21 },
+    { x: 65, y: 24 },
+  ]) {
+    await moveToCell(page, clearedCell)
+    await expect(canvas).toHaveAttribute('data-hero-cell', `${clearedCell.x},${clearedCell.y}`)
+  }
+
+  await moveToCell(page, { x: 50, y: 26 })
+  await expectBlockedWorldPoint(page, 'west throne-entry plant', { x: 1392, y: 778 })
+  await expectBlockedWorldPoint(page, 'east throne-entry plant', { x: 1808, y: 778 })
+
   await moveToCell(page, { x: 28, y: 40 })
   await expectBlockedWorldPoint(page, 'garden foliage', { x: 700, y: 1000 })
 
@@ -338,6 +417,12 @@ test('real Canvas blocks named raster obstacles and reaches the exact table frin
 
   await moveToCell(page, { x: 79, y: 47 })
   await expectBlockedWorldPoint(page, 'fireplace low table', { x: 2760, y: 1480 })
+
+  await moveToCell(page, { x: 50, y: 50 })
+  const beforeCrownClick = await canvas.getAttribute('data-hero-cell')
+  await clickWorld(page, { x: 1600, y: 1680 })
+  await expect(page.getByText('За воротами подождёт обычный мир — сегодня все дороги ведут к тайнам замка')).toBeVisible()
+  await expect(canvas).toHaveAttribute('data-hero-cell', beforeCrownClick ?? '')
 })
 
 test('completes the free-order Canvas quest, stays, repeats, and reloads without persistence', async ({ page }, testInfo) => {
@@ -354,6 +439,18 @@ test('completes the free-order Canvas quest, stays, repeats, and reloads without
   await expect(page.locator('.sound-toggle')).toHaveAttribute('aria-label', 'Звук')
   await expect(page.locator('.game-notice, .dialogue-panel')).toHaveCount(0)
   await expect(canvas).toHaveAttribute('data-hovered-character', '')
+
+  await moveToCell(page, { x: 50, y: 43 })
+  await clickGift(page, 'fry')
+  const lockedGift = page.getByRole('dialog', { name: 'Подарок ещё под чарами' })
+  await expect(lockedGift).toContainText('Сначала отгадай загадку его хранителя — тогда чары спадут.')
+  await expect(page.locator('.progress-plaque')).toHaveText('Раскрыто тайн: 0 из 5')
+  await expect(canvas).toHaveAttribute('data-gift-states', expectedGiftStates([]))
+  await page.waitForTimeout(1_200)
+  await expect(lockedGift).toBeVisible()
+  await lockedGift.getByRole('button', { name: 'Вернуться к поискам' }).click()
+  await expect(lockedGift).toHaveCount(0)
+  await expect(page.locator('.progress-plaque')).toHaveText('Раскрыто тайн: 0 из 5')
 
   await moveToCell(page, { x: 50, y: 46 })
   await page.screenshot({ path: resolve(process.cwd(), `docs/qa/game-${viewport.width}x${viewport.height}.png`) })
@@ -411,6 +508,22 @@ test('completes the free-order Canvas quest, stays, repeats, and reloads without
   for (const id of REVEAL_ORDER) {
     await revealCharacter(page, id, open, open.length === 4)
     open.push(id)
+    if (open.length === 1) {
+      await moveToCell(page, { x: 50, y: 43 })
+      const progressBeforeReread = await page.locator('.progress-plaque').textContent()
+      const giftsBeforeReread = await canvas.getAttribute('data-gift-states')
+      await clickGift(page, id)
+      const openedGift = page.getByRole('dialog', { name: 'Тайна раскрыта!' })
+      await expect(openedGift.getByText(QUEST_CONTENT[id].giftLabel, { exact: true })).toBeVisible()
+      await page.waitForTimeout(1_200)
+      await expect(openedGift).toBeVisible()
+      await expect(page.locator('.progress-plaque')).toHaveText(progressBeforeReread ?? '')
+      await expect(canvas).toHaveAttribute('data-gift-states', giftsBeforeReread ?? '')
+      await page.screenshot({ path: resolve(process.cwd(), `docs/qa/gift-info-${viewport.width}x${viewport.height}.png`) })
+      await openedGift.getByRole('button', { name: 'Продолжить' }).click()
+      await expect(openedGift).toHaveCount(0)
+      await expect(page.locator('.progress-plaque')).toHaveText(progressBeforeReread ?? '')
+    }
     if (open.length === 2) {
       const heroBeforeResize = await canvas.getAttribute('data-hero-cell')
       const giftsBeforeResize = await canvas.getAttribute('data-gift-states')
