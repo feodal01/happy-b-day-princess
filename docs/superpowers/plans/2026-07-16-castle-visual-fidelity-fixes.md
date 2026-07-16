@@ -62,8 +62,8 @@ const drawGeometry = Object.fromEntries(
 
 expect(drawGeometry).toEqual({
   ksyusha: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 101, height: 135 } },
-  lena: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 86, height: 114 } },
-  zhenya: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 86, height: 114 } },
+  lena: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 99, height: 132 } },
+  zhenya: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 102, height: 136 } },
   panda: { anchor: { x: 0.5, y: 0.96875, semantic: 'between-feet' }, drawSize: { width: 100, height: 114 } },
   fry: { anchor: { x: 0.5, y: 0.9583333333, semantic: 'between-feet' }, drawSize: { width: 99, height: 99 } },
   jessie: { anchor: { x: 0.5, y: 0.9583333333, semantic: 'between-feet' }, drawSize: { width: 99, height: 99 } },
@@ -536,11 +536,13 @@ it('keeps the unwanted wall panels out of the production render list', () => {
 })
 ```
 
-In `src/components/GameCanvas.test.tsx`, update the fixture manifest to the Task 1 sizes and assert the hovered Lena hotspot uses the enlarged geometry:
+In `src/components/GameCanvas.test.tsx`, update the fixture manifest to the optically normalized sizes and assert both human NPC hotspots use the manifest geometry:
 
 ```ts
-expect(lenaHotspot.style.width).toBe(`${(86 + 36) * snapshot.cameraScale}px`)
-expect(lenaHotspot.style.height).toBe(`${(114 + 30) * snapshot.cameraScale}px`)
+expect(lenaHotspot.style.width).toBe(`${(99 + 36) * runtimeSnapshot.cameraScale}px`)
+expect(lenaHotspot.style.height).toBe(`${(132 + 30) * runtimeSnapshot.cameraScale}px`)
+expect(zhenyaHotspot.style.width).toBe(`${(102 + 36) * runtimeSnapshot.cameraScale}px`)
+expect(zhenyaHotspot.style.height).toBe(`${(136 + 30) * runtimeSnapshot.cameraScale}px`)
 ```
 
 - [ ] **Step 2: Run the render/component tests and verify RED**
