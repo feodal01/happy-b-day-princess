@@ -469,6 +469,57 @@
   color: var(--rose-deep);
 }
 
+.companion-card {
+  position: fixed;
+  z-index: 40;
+  bottom: clamp(18px, 3vh, 34px);
+  left: 50%;
+  width: min(620px, calc(100vw - 40px));
+  padding: 14px;
+  color: var(--ink);
+  border: 7px solid var(--wood-mid);
+  outline: 3px solid var(--gold);
+  background: var(--wood-deep);
+  box-shadow: inset 0 0 0 4px var(--ink), 0 16px 38px var(--shadow-deep);
+  transform: translateX(-50%);
+}
+
+.companion-card h2 {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  left: 50%;
+  min-width: 190px;
+  margin: 0;
+  padding: 7px 24px;
+  color: var(--ivory);
+  border: 3px solid var(--gold);
+  background: var(--wood-deep);
+  box-shadow: inset 0 0 0 2px var(--wood-mid), 0 4px 0 var(--ink);
+  font-size: clamp(17px, 1.45vw, 22px);
+  text-align: center;
+  text-shadow: 0 2px var(--ink);
+  transform: translate(-50%, -50%);
+}
+
+.companion-card__surface {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  padding: 34px 34px 22px;
+  border: 4px solid var(--gold);
+  background: var(--cream);
+  box-shadow: inset 0 0 0 4px rgba(154, 92, 82, 0.34);
+  text-align: center;
+}
+
+.companion-card__surface p {
+  margin: 0;
+  font-size: clamp(18px, 1.55vw, 23px);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .modal-backdrop {
   position: fixed;
   z-index: 50;
@@ -527,6 +578,15 @@
 }
 
 @media (max-height: 760px) {
+  .companion-card {
+    bottom: 12px;
+  }
+
+  .companion-card__surface {
+    gap: 12px;
+    padding: 28px 24px 14px;
+  }
+
   .progress-plaque {
     top: 16px;
   }

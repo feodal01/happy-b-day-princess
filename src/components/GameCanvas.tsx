@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent } from 'react'
+import { COMPANION_CONTENT, COMPANION_IDS, type CompanionId } from '../content/companionContent'
 import { CHARACTER_IDS, QUEST_CONTENT } from '../content/questContent'
 import type { LoadedGameAssets } from '../game/assets'
 import { screenToWorld } from '../game/camera'
 import type { Vec2 } from '../game/geometry'
-import { currentRevealLabel, renderGameFrame, serializeGiftStates } from '../game/renderer'
+import { sampleCompanionFrame } from '../game/renderModel'
+import {
+  currentRevealLabel,
+  renderGameFrame,
+  serializeGiftStates,
+  type CompanionHeartEffect,
+} from '../game/renderer'
 import {
   createGameRuntime,
   type GameEvent,
@@ -15,6 +22,16 @@ import { useGameLoop } from '../game/useGameLoop'
 import { WORLD, type RoomId } from '../game/world'
 import type { CharacterId, QuestState } from '../quest/types'
 
+export interface CompanionHeartBurst {
+  companionId: CompanionId
+  token: number
+}
+
+export interface CompanionFocusRequest {
+  companionId: CompanionId
+  token: number
+}
+
 export interface GameSurfaceProps {
   state: QuestState
   assets: LoadedGameAssets
@@ -25,6 +42,10 @@ export interface GameSurfaceProps {
   onRevealFinished: (characterId: CharacterId) => void
   onGateClicked: () => void
   onPathBlocked: (notice: PathBlockedNotice) => void
+  onCompanionClicked: (companionId: CompanionId) => void
+  interactionLocked: boolean
+  companionHeartBurst: CompanionHeartBurst | null
+  companionFocusRequest: CompanionFocusRequest | null
   onAudioCue?: (cue: GameAudioCue) => void
 }
 
@@ -80,6 +101,17 @@ const characterAtPoint = (snapshot: GameRuntimeSnapshot, assets: LoadedGameAsset
     ) {
       return id
     }
+  }
+  return null
+}
+
+const companionAtPoint = (point: Vec2): CompanionId | null => {
+  for (const id of COMPANION_IDS) {
+    const { hitBox } = WORLD.companions[id]
+    if (
+      point.x >= hitBox.x && point.x <= hitBox.x + hitBox.width &&
+      point.y >= hitBox.y && point.y <= hitBox.y + hitBox.height
+    ) return id
   }
   return null
 }
@@ -141,6 +173,10 @@ export const GameCanvas = ({
   onRevealFinished,
   onGateClicked,
   onPathBlocked,
+  onCompanionClicked,
+  interactionLocked,
+  companionHeartBurst,
+  companionFocusRequest,
   onAudioCue,
   runtimeFactory = DEFAULT_RUNTIME_FACTORY,
   reducedMotion,
@@ -153,19 +189,34 @@ export const GameCanvas = ({
   const statusRef = useRef<HTMLDivElement>(null)
   const hotspotRefs = useRef<Partial<Record<CharacterId, HTMLButtonElement>>>({})
   const giftHotspotRefs = useRef<Partial<Record<CharacterId, HTMLButtonElement>>>({})
+  const companionHotspotRefs = useRef<Partial<Record<CompanionId, HTMLButtonElement>>>({})
   const stateRef = useRef(state)
   const hoveredCharacterRef = useRef<CharacterId | null>(null)
+  const hoveredCompanionRef = useRef<CompanionId | null>(null)
   const latestSnapshotRef = useRef(runtime.snapshot())
   const transitionTokenRef = useRef<string | null>(null)
   const lastHeroCellRef = useRef<string | null>(null)
   const revealStarCueRef = useRef<string | null>(null)
   const revealGiftCueRef = useRef<string | null>(null)
+  const lastHandledCompanionFocusTokenRef = useRef(0)
+  const heartEffectRef = useRef<{
+    companionId: CompanionId
+    startedAtMs: number
+  } | null>(null)
+  const lastHandledHeartTokenRef = useRef(0)
+  const companionHeartBurstRef = useRef(companionHeartBurst)
   const motionIsReduced = reducedMotion ?? prefersReducedMotion()
   stateRef.current = state
+  companionHeartBurstRef.current = companionHeartBurst
 
   const setHoveredCharacter = useCallback((characterId: CharacterId | null): void => {
     hoveredCharacterRef.current = characterId
     if (canvasRef.current !== null) canvasRef.current.dataset.hoveredCharacter = characterId ?? ''
+  }, [])
+
+  const setHoveredCompanion = useCallback((companionId: CompanionId | null): void => {
+    hoveredCompanionRef.current = companionId
+    if (canvasRef.current !== null) canvasRef.current.dataset.hoveredCompanion = companionId ?? ''
   }, [])
 
   const clearHotspotFocusAndHover = useCallback((): void => {
@@ -174,7 +225,8 @@ export const GameCanvas = ({
       activeElement.blur()
     }
     setHoveredCharacter(null)
-  }, [setHoveredCharacter])
+    setHoveredCompanion(null)
+  }, [setHoveredCharacter, setHoveredCompanion])
 
   const handleRuntimeEvent = useCallback(
     (event: GameEvent): void => {
@@ -222,7 +274,30 @@ export const GameCanvas = ({
     [clearHotspotFocusAndHover, handleRuntimeEvent],
   )
 
-  const updateDiagnostics = useCallback((snapshot: GameRuntimeSnapshot): void => {
+  const companionHeartEffect = useCallback((snapshot: GameRuntimeSnapshot): CompanionHeartEffect | null => {
+    const burst = companionHeartBurstRef.current
+    if (burst !== null && lastHandledHeartTokenRef.current !== burst.token) {
+      lastHandledHeartTokenRef.current = burst.token
+      heartEffectRef.current = {
+        companionId: burst.companionId,
+        startedAtMs: snapshot.elapsedMs,
+      }
+    }
+    const active = heartEffectRef.current
+    if (active === null) return null
+    const durationMs = motionIsReduced ? 900 : 1200
+    const progress = (snapshot.elapsedMs - active.startedAtMs) / durationMs
+    if (progress >= 1) {
+      heartEffectRef.current = null
+      return null
+    }
+    return { companionId: active.companionId, progress, reducedMotion: motionIsReduced }
+  }, [motionIsReduced])
+
+  const updateDiagnostics = useCallback((
+    snapshot: GameRuntimeSnapshot,
+    activeHeartEffect: CompanionHeartEffect | null,
+  ): void => {
     const canvas = canvasRef.current
     if (canvas === null) return
     const currentState = stateRef.current
@@ -248,6 +323,13 @@ export const GameCanvas = ({
     canvas.dataset.entryProgress = snapshot.introEntry?.progress.toFixed(2) ?? ''
     canvas.dataset.gateOpenness = snapshot.introEntry?.gateOpenness.toFixed(2) ?? '0.00'
     canvas.dataset.hoveredCharacter = hoveredCharacterRef.current ?? ''
+    canvas.dataset.hoveredCompanion = hoveredCompanionRef.current ?? ''
+    canvas.dataset.companionHeart = activeHeartEffect?.companionId ?? ''
+    canvas.dataset.companionFrames = COMPANION_IDS.map((id) => {
+      const reacting = activeHeartEffect?.companionId === id
+      const frame = sampleCompanionFrame(snapshot.elapsedMs, id, reacting, motionIsReduced)
+      return `${id}=${frame.frameId}`
+    }).join(',')
     canvas.dataset.giftStates = serializeGiftStates(currentState)
     canvas.dataset.revealLabel = currentRevealLabel(currentState)
     canvas.dataset.revealStage = snapshot.reveal?.sample.stage ?? ''
@@ -277,7 +359,18 @@ export const GameCanvas = ({
       giftHotspot.style.height = `${GIFT_HIT_SIZE * worldScaleY}px`
       giftHotspot.hidden = snapshot.movementLocked
     }
-  }, [assets])
+
+    for (const id of COMPANION_IDS) {
+      const hotspot = companionHotspotRefs.current[id]
+      if (hotspot === undefined) continue
+      const { hitBox } = WORLD.companions[id]
+      hotspot.style.left = `${(hitBox.x - snapshot.camera.x) * worldScaleX}px`
+      hotspot.style.top = `${(hitBox.y - snapshot.camera.y) * worldScaleY}px`
+      hotspot.style.width = `${hitBox.width * worldScaleX}px`
+      hotspot.style.height = `${hitBox.height * worldScaleY}px`
+      hotspot.hidden = snapshot.movementLocked
+    }
+  }, [assets, motionIsReduced])
 
   const handleFrame = useCallback(
     (snapshot: GameRuntimeSnapshot): void => {
@@ -300,19 +393,28 @@ export const GameCanvas = ({
           onAudioCue?.('gift')
         }
       }
-      updateDiagnostics(snapshot)
+      const activeHeartEffect = companionHeartEffect(snapshot)
+      updateDiagnostics(snapshot, activeHeartEffect)
       const context = canvasRef.current?.getContext('2d')
       if (context === null || context === undefined) return
       renderGameFrame(context, assets, snapshot, stateRef.current, {
         hoveredCharacterId: hoveredCharacterRef.current,
+        hoveredCompanionId: hoveredCompanionRef.current,
+        companionHeartEffect: activeHeartEffect,
+        reducedMotion: motionIsReduced,
       })
     },
-    [assets, onAudioCue, updateDiagnostics],
+    [assets, companionHeartEffect, motionIsReduced, onAudioCue, updateDiagnostics],
   )
 
   useGameLoop(runtime, handleFrame, handleRuntimeEvent)
 
   useEffect(() => {
+    if (interactionLocked) {
+      clearHotspotFocusAndHover()
+      runtime.setMovementLocked(true)
+      return
+    }
     const token = `${state.phase}|${state.introStep ?? ''}|${state.pendingRevealId ?? ''}`
     const enteredTransition = transitionTokenRef.current !== token
     transitionTokenRef.current = token
@@ -350,12 +452,25 @@ export const GameCanvas = ({
     motionIsReduced,
     runtime,
     clearHotspotFocusAndHover,
+    interactionLocked,
     onAudioCue,
     state.introStep,
     state.pendingRevealId,
     state.phase,
     state.revealedCharacterIds.length,
   ])
+
+  useEffect(() => {
+    if (
+      interactionLocked ||
+      companionFocusRequest === null ||
+      lastHandledCompanionFocusTokenRef.current === companionFocusRequest.token
+    ) return
+    const hotspot = companionHotspotRefs.current[companionFocusRequest.companionId]
+    if (hotspot === undefined) return
+    lastHandledCompanionFocusTokenRef.current = companionFocusRequest.token
+    hotspot.focus({ preventScroll: true })
+  }, [companionFocusRequest, interactionLocked])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -382,21 +497,36 @@ export const GameCanvas = ({
 
   const requestCharacter = useCallback(
     (characterId: CharacterId): void => {
-      if (!MOVEMENT_PHASES.has(stateRef.current.phase)) return
+      if (interactionLocked || !MOVEMENT_PHASES.has(stateRef.current.phase)) return
       handleRequestResult(runtime.requestCharacterInteraction(characterId))
     },
-    [handleRequestResult, runtime],
+    [handleRequestResult, interactionLocked, runtime],
+  )
+
+  const requestCompanion = useCallback(
+    (companionId: CompanionId): void => {
+      if (interactionLocked || !MOVEMENT_PHASES.has(stateRef.current.phase)) return
+      clearHotspotFocusAndHover()
+      onCompanionClicked(companionId)
+    },
+    [clearHotspotFocusAndHover, interactionLocked, onCompanionClicked],
   )
 
   const handleCanvasClick = useCallback(
     (event: MouseEvent<HTMLCanvasElement>): void => {
-      if (!MOVEMENT_PHASES.has(stateRef.current.phase)) return
+      if (interactionLocked || !MOVEMENT_PHASES.has(stateRef.current.phase)) return
       const canvas = canvasRef.current
       if (canvas === null) return
       const point = pointerWorldPoint(event, canvas, latestSnapshotRef.current)
       const characterId = characterAtPoint(latestSnapshotRef.current, assets, point)
       if (characterId !== null) {
         handleRequestResult(runtime.requestCharacterInteraction(characterId))
+        return
+      }
+      const companionId = companionAtPoint(point)
+      if (companionId !== null) {
+        clearHotspotFocusAndHover()
+        onCompanionClicked(companionId)
         return
       }
       const giftId = giftAtPoint(point)
@@ -407,25 +537,29 @@ export const GameCanvas = ({
       }
       handleRequestResult(runtime.requestFloorTarget(point))
     },
-    [assets, clearHotspotFocusAndHover, handleRequestResult, onGiftClicked, runtime],
+    [assets, clearHotspotFocusAndHover, handleRequestResult, interactionLocked, onCompanionClicked, onGiftClicked, runtime],
   )
 
   const handlePointerMove = useCallback(
     (event: PointerEvent<HTMLCanvasElement>): void => {
-      if (!MOVEMENT_PHASES.has(stateRef.current.phase)) {
+      if (interactionLocked || !MOVEMENT_PHASES.has(stateRef.current.phase)) {
         setHoveredCharacter(null)
+        setHoveredCompanion(null)
         return
       }
       const canvas = canvasRef.current
       if (canvas === null) return
       const point = pointerWorldPoint(event, canvas, latestSnapshotRef.current)
-      setHoveredCharacter(characterAtPoint(latestSnapshotRef.current, assets, point))
+      const characterId = characterAtPoint(latestSnapshotRef.current, assets, point)
+      const companionId = characterId === null ? companionAtPoint(point) : null
+      setHoveredCharacter(characterId)
+      setHoveredCompanion(companionId)
     },
-    [assets, setHoveredCharacter],
+    [assets, interactionLocked, setHoveredCharacter, setHoveredCompanion],
   )
 
   const initialSnapshot = latestSnapshotRef.current
-  const movementEnabled = MOVEMENT_PHASES.has(state.phase)
+  const movementEnabled = MOVEMENT_PHASES.has(state.phase) && !interactionLocked
   return (
     <div ref={wrapperRef} className="game-canvas" style={WRAPPER_STYLE}>
       <canvas
@@ -435,7 +569,10 @@ export const GameCanvas = ({
         style={CANVAS_STYLE}
         onClick={handleCanvasClick}
         onPointerMove={handlePointerMove}
-        onPointerLeave={() => setHoveredCharacter(null)}
+        onPointerLeave={() => {
+          setHoveredCharacter(null)
+          setHoveredCompanion(null)
+        }}
         data-hero-cell={`${Math.floor(initialSnapshot.hero.position.x / WORLD.cellSize)},${Math.floor(initialSnapshot.hero.position.y / WORLD.cellSize)}`}
         data-camera={`${initialSnapshot.camera.x.toFixed(2)},${initialSnapshot.camera.y.toFixed(2)},${initialSnapshot.cameraScale.toFixed(2)}`}
         data-runtime-mode={initialSnapshot.mode}
@@ -443,6 +580,11 @@ export const GameCanvas = ({
         data-entry-progress={initialSnapshot.introEntry?.progress.toFixed(2) ?? ''}
         data-gate-openness={initialSnapshot.introEntry?.gateOpenness.toFixed(2) ?? '0.00'}
         data-hovered-character=""
+        data-hovered-companion=""
+        data-companion-heart=""
+        data-companion-frames={COMPANION_IDS.map((id) =>
+          `${id}=${sampleCompanionFrame(initialSnapshot.elapsedMs, id, false, motionIsReduced).frameId}`
+        ).join(',')}
         data-gift-states={serializeGiftStates(state)}
         data-reveal-label={currentRevealLabel(state)}
         data-reveal-stage={initialSnapshot.reveal?.sample.stage ?? ''}
@@ -463,7 +605,10 @@ export const GameCanvas = ({
                 className="game-canvas__hotspot"
                 aria-label={QUEST_CONTENT[id].talkLabel}
                 onClick={() => requestCharacter(id)}
-                onFocus={() => setHoveredCharacter(id)}
+                onFocus={() => {
+                  setHoveredCompanion(null)
+                  setHoveredCharacter(id)
+                }}
                 onBlur={() => {
                   if (hoveredCharacterRef.current === id) setHoveredCharacter(null)
                 }}
@@ -481,6 +626,44 @@ export const GameCanvas = ({
                 }}
               >
                 <span style={VISUALLY_HIDDEN}>{QUEST_CONTENT[id].talkLabel}</span>
+              </button>
+            )
+          })
+        : null}
+      {movementEnabled
+        ? COMPANION_IDS.map((id) => {
+            const { hitBox } = WORLD.companions[id]
+            return (
+              <button
+                key={`companion-${id}`}
+                ref={(element) => {
+                  if (element === null) delete companionHotspotRefs.current[id]
+                  else companionHotspotRefs.current[id] = element
+                }}
+                type="button"
+                className="game-canvas__hotspot game-canvas__hotspot--companion"
+                aria-label={COMPANION_CONTENT[id].inspectLabel}
+                onClick={() => requestCompanion(id)}
+                onFocus={() => {
+                  setHoveredCharacter(null)
+                  setHoveredCompanion(id)
+                }}
+                onBlur={() => {
+                  if (hoveredCompanionRef.current === id) setHoveredCompanion(null)
+                }}
+                style={{
+                  position: 'absolute',
+                  left: (hitBox.x - initialSnapshot.camera.x) * initialSnapshot.cameraScale,
+                  top: (hitBox.y - initialSnapshot.camera.y) * initialSnapshot.cameraScale,
+                  width: hitBox.width * initialSnapshot.cameraScale,
+                  height: hitBox.height * initialSnapshot.cameraScale,
+                  background: 'transparent',
+                  border: 0,
+                  padding: 0,
+                  cursor: 'pointer',
+                }}
+              >
+                <span style={VISUALLY_HIDDEN}>{COMPANION_CONTENT[id].inspectLabel}</span>
               </button>
             )
           })

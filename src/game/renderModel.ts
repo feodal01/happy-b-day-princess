@@ -31,6 +31,14 @@ export interface OrbitLight {
   color: string
 }
 
+export interface CompanionHeartParticle {
+  x: number
+  y: number
+  color: '#df8fad' | '#f3ce78'
+  alpha: number
+  scale: number
+}
+
 export interface RevealSample {
   progress: number
   stage: RevealStage
@@ -82,6 +90,23 @@ export const buildRenderCommands = (items: readonly RenderItem[]): RenderCommand
 export const buildRenderList = (items: readonly RenderItem[]): string[] => buildRenderCommands(items).map(({ id }) => id)
 
 const positiveModulo = (value: number, divisor: number): number => ((value % divisor) + divisor) % divisor
+
+const HEART_OFFSETS = [-30, -18, -8, 0, 10, 20, 32] as const
+
+export const sampleCompanionHearts = (
+  rawProgress: number,
+  reducedMotion: boolean,
+): readonly CompanionHeartParticle[] => {
+  const progress = Math.max(0, Math.min(1, rawProgress))
+  if (progress >= 1) return []
+  return HEART_OFFSETS.map((x, index) => ({
+    x,
+    y: reducedMotion ? -52 - (index % 3) * 10 : -34 - (index % 3) * 8 - progress * (48 + index * 2),
+    color: index % 2 === 0 ? '#df8fad' : '#f3ce78',
+    alpha: reducedMotion ? 1 : 1 - progress,
+    scale: index % 3 === 0 ? 1.2 : 1,
+  }))
+}
 
 const COMPANION_IDLE_SEQUENCE = [
   'idle-0',

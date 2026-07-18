@@ -1,9 +1,15 @@
-import { COMPANION_IDS, type CompanionId } from '../content/companionContent'
+import { COMPANION_CONTENT, COMPANION_IDS, type CompanionId } from '../content/companionContent'
 import { CHARACTER_IDS, QUEST_CONTENT } from '../content/questContent'
 import type { CharacterId, QuestState } from '../quest/types'
 import { frameSourceRect, type AssetId, type LoadedGameAssets } from './assets'
 import type { Anchor, Rect, Size, Vec2 } from './geometry'
-import { buildRenderCommands, sampleCompanionFrame, sampleHeroFrame, sampleNpcFrame } from './renderModel'
+import {
+  buildRenderCommands,
+  sampleCompanionFrame,
+  sampleCompanionHearts,
+  sampleHeroFrame,
+  sampleNpcFrame,
+} from './renderModel'
 import type { GameRuntimeSnapshot } from './runtime'
 import { SOUTH_GATE_CROWN_TRIANGLE, WORLD, type WorldObject } from './world'
 
@@ -11,7 +17,16 @@ export type GiftRenderState = 'enchanted' | 'revealing' | 'open'
 
 export interface RenderGameFrameOptions {
   hoveredCharacterId: CharacterId | null
+  hoveredCompanionId?: CompanionId | null
+  companionHeartEffect?: CompanionHeartEffect | null
+  reducedMotion?: boolean
   devicePixelRatio?: number
+}
+
+export interface CompanionHeartEffect {
+  companionId: CompanionId
+  progress: number
+  reducedMotion: boolean
 }
 
 interface SpritePlacement {
@@ -214,19 +229,15 @@ const frameForGift = (state: QuestState, runtime: GameRuntimeSnapshot, id: Chara
   return `${id}-open`
 }
 
-const drawHoverPlaque = (
+const drawActorPlaque = (
   context: CanvasRenderingContext2D,
-  assets: LoadedGameAssets,
-  runtime: GameRuntimeSnapshot,
-  hoveredCharacterId: CharacterId | null,
+  position: Vec2,
+  actorHeight: number,
+  label: string,
 ): void => {
-  if (hoveredCharacterId === null) return
-  const actor = runtime.npcs[hoveredCharacterId]
-  const actorHeight = assets.definitions[hoveredCharacterId].drawSize.height
-  const label = QUEST_CONTENT[hoveredCharacterId].name
   const width = Math.max(92, label.length * 15 + 28)
-  const x = actor.position.x - width / 2
-  const y = actor.position.y - actorHeight - 38
+  const x = position.x - width / 2
+  const y = position.y - actorHeight - 38
   context.save()
   context.fillStyle = '#6f3f38'
   context.fillRect(x, y, width, 34)
@@ -237,8 +248,50 @@ const drawHoverPlaque = (
   context.font = '700 17px Georgia, serif'
   context.textAlign = 'center'
   context.textBaseline = 'middle'
-  context.fillText(label, actor.position.x, y + 17)
+  context.fillText(label, position.x, y + 17)
   context.restore()
+}
+
+const HEART_PIXELS = [
+  [0, 0], [1, -1], [2, -1], [3, 0], [4, -1], [5, -1], [6, 0],
+  [0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1],
+  [1, 2], [2, 2], [3, 2], [4, 2], [5, 2],
+  [2, 3], [3, 3], [4, 3],
+  [3, 4],
+] as const
+
+const drawPixelHeart = (
+  context: CanvasRenderingContext2D,
+  center: Vec2,
+  color: string,
+  alpha: number,
+  scale: number,
+): void => {
+  const pixel = 2 * scale
+  context.save()
+  context.globalAlpha = alpha
+  context.fillStyle = color
+  for (const [x, y] of HEART_PIXELS) {
+    context.fillRect(center.x + (x - 3) * pixel, center.y + (y - 1) * pixel, pixel, pixel)
+  }
+  context.restore()
+}
+
+const drawCompanionHearts = (
+  context: CanvasRenderingContext2D,
+  effect: CompanionHeartEffect | null,
+): void => {
+  if (effect === null) return
+  const anchor = WORLD.companions[effect.companionId].position
+  for (const particle of sampleCompanionHearts(effect.progress, effect.reducedMotion)) {
+    drawPixelHeart(
+      context,
+      { x: anchor.x + particle.x, y: anchor.y + particle.y },
+      particle.color,
+      particle.alpha,
+      particle.scale,
+    )
+  }
 }
 
 const drawRevealEffects = (
@@ -375,8 +428,15 @@ export const renderGameFrame = (
   assets: LoadedGameAssets,
   runtime: GameRuntimeSnapshot,
   state: QuestState,
-  { hoveredCharacterId, devicePixelRatio = globalThis.devicePixelRatio || 1 }: RenderGameFrameOptions,
+  options: RenderGameFrameOptions,
 ): void => {
+  const {
+    hoveredCharacterId,
+    hoveredCompanionId = null,
+    companionHeartEffect = null,
+    reducedMotion = false,
+    devicePixelRatio = globalThis.devicePixelRatio || 1,
+  } = options
   const pixelRatio = Math.max(1, devicePixelRatio)
   context.setTransform(1, 0, 0, 1, 0, 0)
   context.clearRect(0, 0, context.canvas.width, context.canvas.height)
@@ -385,14 +445,16 @@ export const renderGameFrame = (
   context.setTransform(worldScale, 0, 0, worldScale, 0, 0)
   context.translate(-runtime.camera.x, -runtime.camera.y)
 
+  const companionRenderItems = COMPANION_IDS.map((id) => ({
+    id: `companion-${id}`,
+    layer: 'actor' as const,
+    bottomY: WORLD.companions[id].position.y,
+    hovered: id === hoveredCompanionId,
+  }))
   const renderItems = [
     { id: 'castle-base', layer: 'background' as const, bottomY: 0 },
     ...WORLD.objects.map(({ id, visualMode, worldPosition }) => ({ id, visualMode, bottomY: worldPosition.y })),
-    ...COMPANION_IDS.map((id) => ({
-      id: `companion-${id}`,
-      layer: 'actor' as const,
-      bottomY: WORLD.companions[id].position.y,
-    })),
+    ...companionRenderItems,
     ...CHARACTER_IDS.map((id) => ({ id, layer: 'actor' as const, bottomY: runtime.npcs[id].position.y, hovered: id === hoveredCharacterId })),
     { id: 'ksyusha', layer: 'actor' as const, bottomY: runtime.hero.position.y },
     ...CHARACTER_IDS.map((id) => ({
@@ -438,7 +500,8 @@ export const renderGameFrame = (
     if (command.id.startsWith('companion-')) {
       const id = command.id.slice('companion-'.length) as CompanionId
       const companion = WORLD.companions[id]
-      const frame = sampleCompanionFrame(runtime.elapsedMs, id, false, false)
+      const reacting = companionHeartEffect?.companionId === id && companionHeartEffect.progress < 1
+      const frame = sampleCompanionFrame(runtime.elapsedMs, id, reacting, reducedMotion)
       drawSprite(context, assets, {
         ...frame,
         position: companion.position,
@@ -473,6 +536,22 @@ export const renderGameFrame = (
     }
   }
 
-  drawHoverPlaque(context, assets, runtime, hoveredCharacterId)
+  if (hoveredCharacterId !== null) {
+    drawActorPlaque(
+      context,
+      runtime.npcs[hoveredCharacterId].position,
+      assets.definitions[hoveredCharacterId].drawSize.height,
+      QUEST_CONTENT[hoveredCharacterId].name,
+    )
+  } else if (hoveredCompanionId !== null) {
+    const companion = WORLD.companions[hoveredCompanionId]
+    drawActorPlaque(
+      context,
+      companion.position,
+      companion.drawSize.height,
+      COMPANION_CONTENT[hoveredCompanionId].name,
+    )
+  }
+  drawCompanionHearts(context, companionHeartEffect)
   drawRevealEffects(context, assets, runtime, state)
 }

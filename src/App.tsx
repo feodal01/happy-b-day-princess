@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type ComponentType } from 'react'
 import { createAudioEngine, type AudioEngine } from './audio/audioEngine'
+import { CompanionCard } from './components/CompanionCard'
 import { DialoguePanel } from './components/DialoguePanel'
 import { FinaleModal } from './components/FinaleModal'
 import {
   GameCanvas,
+  type CompanionFocusRequest,
   type GameAudioCue,
   type GameSurfaceProps,
   type PathBlockedNotice,
@@ -14,6 +16,7 @@ import { LoadingScreen } from './components/LoadingScreen'
 import { ProgressPlaque } from './components/ProgressPlaque'
 import { SoundToggle } from './components/SoundToggle'
 import { TitleScreen } from './components/TitleScreen'
+import type { CompanionId } from './content/companionContent'
 import { QUEST_CONTENT } from './content/questContent'
 import { loadGameAssets, type LoadedGameAssets } from './game/assets'
 import { initialQuestState, questReducer } from './quest/questReducer'
@@ -31,6 +34,12 @@ type AssetLoadState =
 
 type NoticeState = { kind: 'gate' } | ({ kind: 'path-blocked' } & PathBlockedNotice)
 
+interface CompanionInteractionState {
+  companionId: CompanionId
+  stage: 'initial' | 'petted'
+  heartToken: number
+}
+
 export interface AppProps {
   GameSurface?: ComponentType<GameSurfaceProps>
   loadAssets?: () => Promise<LoadedGameAssets>
@@ -45,8 +54,12 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [notice, setNotice] = useState<NoticeState | null>(null)
   const [soundEnabled, setSoundEnabled] = useState(true)
+  const [companionInteraction, setCompanionInteraction] = useState<CompanionInteractionState | null>(null)
+  const [companionFocusRequest, setCompanionFocusRequest] = useState<CompanionFocusRequest | null>(null)
   const loadTokenRef = useRef(0)
   const sessionRef = useRef(0)
+  const heartTokenRef = useRef(0)
+  const companionFocusTokenRef = useRef(0)
   const ownedAudioRef = useRef<AudioEngine | null>(null)
   if (audioEngine === undefined && ownedAudioRef.current === null) ownedAudioRef.current = createAudioEngine()
   const audio = audioEngine ?? ownedAudioRef.current!
@@ -69,6 +82,30 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
       // Injected or browser audio failures remain non-fatal.
     }
   }, [])
+
+  const handleCompanionClicked = useCallback((companionId: CompanionId): void => {
+    setCompanionInteraction({ companionId, stage: 'initial', heartToken: 0 })
+  }, [])
+
+  const petCompanion = useCallback((): void => {
+    heartTokenRef.current += 1
+    setCompanionInteraction((current) => current === null ? null : {
+      ...current,
+      stage: 'petted',
+      heartToken: heartTokenRef.current,
+    })
+    callAudio(() => audio.playUi())
+  }, [audio, callAudio])
+
+  const closeCompanion = useCallback((): void => {
+    if (companionInteraction === null) return
+    companionFocusTokenRef.current += 1
+    setCompanionFocusRequest({
+      companionId: companionInteraction.companionId,
+      token: companionFocusTokenRef.current,
+    })
+    setCompanionInteraction(null)
+  }, [companionInteraction])
 
   useEffect(() => {
     const token = loadTokenRef.current + 1
@@ -98,12 +135,16 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return
+      if (companionInteraction !== null) {
+        closeCompanion()
+        return
+      }
       if (questState.phase === 'dialogue') dispatch({ type: 'CLOSE_DIALOGUE' })
       if (questState.phase === 'gift-info') dispatch({ type: 'CLOSE_GIFT_INFO' })
     }
     globalThis.addEventListener('keydown', handleEscape)
     return () => globalThis.removeEventListener('keydown', handleEscape)
-  }, [questState.phase])
+  }, [closeCompanion, companionInteraction, questState.phase])
 
   const sessionId = sessionRef.current
   const dispatchForSession = useCallback(
@@ -176,6 +217,10 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
   const restart = (): void => {
     sessionRef.current += 1
     setNotice(null)
+    setCompanionInteraction(null)
+    setCompanionFocusRequest(null)
+    heartTokenRef.current = 0
+    companionFocusTokenRef.current = 0
     dispatch({ type: 'RESTART' })
   }
 
@@ -215,7 +260,13 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
     <main className="game-shell">
       <div
         className="game-world-layer"
-        inert={questState.phase === 'finale' || questState.phase === 'gift-info' ? true : undefined}
+        inert={
+          questState.phase === 'finale' ||
+          questState.phase === 'gift-info' ||
+          companionInteraction !== null
+            ? true
+            : undefined
+        }
       >
         <GameSurface
           key={`game-session-${sessionId}`}
@@ -228,6 +279,14 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
           onRevealFinished={handleRevealFinished}
           onGateClicked={handleGateClicked}
           onPathBlocked={handlePathBlocked}
+          onCompanionClicked={handleCompanionClicked}
+          interactionLocked={companionInteraction !== null}
+          companionHeartBurst={
+            companionInteraction?.stage === 'petted'
+              ? { companionId: companionInteraction.companionId, token: companionInteraction.heartToken }
+              : null
+          }
+          companionFocusRequest={companionFocusRequest}
           onAudioCue={handleAudioCue}
         />
         <ProgressPlaque count={questState.revealedCharacterIds.length} />
@@ -236,6 +295,15 @@ export const App = ({ GameSurface = GameCanvas, loadAssets = DEFAULT_ASSET_LOADE
           <GameNotice kind={notice.kind} position={notice.kind === 'path-blocked' ? notice.screenPoint : undefined} />
         )}
       </div>
+
+      {companionInteraction === null ? null : (
+        <CompanionCard
+          companionId={companionInteraction.companionId}
+          stage={companionInteraction.stage}
+          onPet={petCompanion}
+          onClose={closeCompanion}
+        />
+      )}
 
       {questState.phase === 'intro' && questState.introStep === 'speech' ? (
         <DialoguePanel

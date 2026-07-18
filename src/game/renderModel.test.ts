@@ -4,6 +4,7 @@ import {
   buildRenderCommands,
   buildRenderList,
   sampleCompanionFrame,
+  sampleCompanionHearts,
   sampleHeroFrame,
   sampleNpcFrame,
   sampleReveal,
@@ -62,6 +63,23 @@ describe('buildRenderList', () => {
 })
 
 describe('animation frame sampling', () => {
+  it('raises and fades seven normal companion hearts', () => {
+    const start = sampleCompanionHearts(0, false)
+    const middle = sampleCompanionHearts(0.5, false)
+    expect(start).toHaveLength(7)
+    expect(middle).toHaveLength(7)
+    expect(middle[0].y).toBeLessThan(start[0].y)
+    expect(middle[0].alpha).toBeLessThan(start[0].alpha)
+    expect(sampleCompanionHearts(1, false)).toEqual([])
+  })
+
+  it('keeps reduced-motion hearts in a fixed constellation', () => {
+    const first = sampleCompanionHearts(0.1, true)
+    const later = sampleCompanionHearts(0.8, true)
+    expect(later.map(({ x, y }) => ({ x, y }))).toEqual(first.map(({ x, y }) => ({ x, y })))
+    expect(first.every(({ alpha }) => alpha === 1)).toBe(true)
+  })
+
   it('samples slow offset rat idles, petted reactions and reduced motion without changing anchors', () => {
     expect([0, 400, 800, 1200, 1600, 2000, 2400, 2800, 3200].map((time) =>
       sampleCompanionFrame(time, 'kapuchinator', false, false).frameId,

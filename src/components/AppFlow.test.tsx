@@ -36,6 +36,8 @@ const TestGameSurface = (props: GameSurfaceProps) => {
     onRevealFinished,
     onGateClicked,
     onPathBlocked,
+    onCompanionClicked,
+    interactionLocked,
   } = props
   return (
     <div data-testid="game-surface">
@@ -50,7 +52,7 @@ const TestGameSurface = (props: GameSurfaceProps) => {
           Завершить вступление
         </button>
       ) : null}
-      {state.phase === 'explore' || state.phase === 'completed' ? (
+      {(state.phase === 'explore' || state.phase === 'completed') && !interactionLocked ? (
         <>
           <button type="button" onClick={() => onCharacterReached('fry')}>
             Поговорить с Фраем
@@ -83,6 +85,12 @@ const TestGameSurface = (props: GameSurfaceProps) => {
             }
           >
             Проверить закрытый путь
+          </button>
+          <button type="button" onClick={() => onCompanionClicked('kapuchinator')}>
+            Погладить Капучинатора
+          </button>
+          <button type="button" onClick={() => onCompanionClicked('pashtet')}>
+            Погладить Паштета
           </button>
         </>
       ) : null}
@@ -409,6 +417,67 @@ describe('App audio wiring', () => {
 })
 
 describe('App quest flow', () => {
+  it('pets both companions repeatedly without touching quest progress', async () => {
+    const user = userEvent.setup()
+    render(<App GameSurface={TestGameSurface} loadAssets={immediatelyLoaded} />)
+    await startAndFinishIntro(user)
+
+    const kapuchinatorTrigger = screen.getByRole('button', { name: 'Погладить Капучинатора' })
+    kapuchinatorTrigger.focus()
+    await user.click(kapuchinatorTrigger)
+    const kapuchinator = screen.getByRole('dialog', { name: 'Капучинатор' })
+    expect(kapuchinator).toHaveTextContent('Капучинатор сонно шевелит усами и доверчиво подставляет макушку.')
+    expect(kapuchinator).toHaveAttribute('aria-modal', 'true')
+    expect(document.querySelector('.game-world-layer')).toHaveAttribute('inert')
+    expect(screen.getByText('Раскрыто тайн: 0 из 5')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Погладить' })).toHaveFocus()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Погладить' }), { key: 'Tab' })
+    expect(screen.getByRole('button', { name: 'Погладить' })).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: 'Погладить' }))
+    expect(kapuchinator).toHaveTextContent('Капучинатор довольно прикрывает глазки.')
+    expect(renderedSurfaces.at(-1)?.companionHeartBurst).toMatchObject({ companionId: 'kapuchinator' })
+    await user.click(screen.getByRole('button', { name: 'Вернуться в замок' }))
+    expect(renderedSurfaces.at(-1)?.companionFocusRequest).toMatchObject({ companionId: 'kapuchinator' })
+
+    await user.click(screen.getByRole('button', { name: 'Погладить Капучинатора' }))
+    expect(screen.getByRole('dialog', { name: 'Капучинатор' })).toHaveTextContent(
+      'Капучинатор сонно шевелит усами и доверчиво подставляет макушку.',
+    )
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    await user.click(screen.getByRole('button', { name: 'Погладить Паштета' }))
+    const pashtet = screen.getByRole('dialog', { name: 'Паштет' })
+    expect(pashtet).toHaveTextContent(
+      'Паштет важно расправляет ушки и ждёт королевских почёсываний.',
+    )
+    await user.click(screen.getByRole('button', { name: 'Погладить' }))
+    expect(pashtet).toHaveTextContent('Паштет довольно попискивает и шевелит ушками.')
+    await user.click(screen.getByRole('button', { name: 'Вернуться в замок' }))
+    expect(screen.queryByRole('dialog', { name: 'Паштет' })).not.toBeInTheDocument()
+    expect(screen.getByText('Раскрыто тайн: 0 из 5')).toBeVisible()
+  })
+
+  it('closes an open companion card through Escape and clears it on restart', async () => {
+    const user = userEvent.setup()
+    render(<App GameSurface={TestGameSurface} loadAssets={immediatelyLoaded} />)
+    await startAndFinishIntro(user)
+    await user.click(screen.getByRole('button', { name: 'Погладить Паштета' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Паштет' })).not.toBeInTheDocument()
+    expect(renderedSurfaces.at(-1)?.companionFocusRequest).toMatchObject({ companionId: 'pashtet' })
+
+    await user.click(screen.getByRole('button', { name: 'Погладить Капучинатора' }))
+    await user.click(screen.getByRole('button', { name: 'Погладить' }))
+    await user.click(screen.getByRole('button', { name: 'Вернуться в замок' }))
+    await completeAllReveals(user)
+    await user.click(screen.getByRole('button', { name: 'Начать сказку заново' }))
+    expect(screen.queryByRole('dialog', { name: 'Капучинатор' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: TITLE })).toBeVisible()
+    await startAndFinishIntro(user)
+    expect(renderedSurfaces.at(-1)?.companionHeartBurst).toBeNull()
+  })
+
   it('waits for Ksyusha to finish entering before showing Zhenya speech', async () => {
     const user = userEvent.setup()
     render(<App GameSurface={TestGameSurface} loadAssets={immediatelyLoaded} />)

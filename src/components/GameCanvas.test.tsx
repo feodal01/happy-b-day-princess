@@ -77,9 +77,17 @@ const callbacks = {
   onRevealFinished: vi.fn(),
   onGateClicked: vi.fn(),
   onPathBlocked: vi.fn(),
+  onCompanionClicked: vi.fn(),
 }
 
-const propsFor = (state: QuestState): GameSurfaceProps => ({ state, assets, ...callbacks })
+const propsFor = (state: QuestState): GameSurfaceProps => ({
+  state,
+  assets,
+  ...callbacks,
+  interactionLocked: false,
+  companionHeartBurst: null,
+  companionFocusRequest: null,
+})
 
 const recordingCanvasContext = () => {
   const operations: { kind: 'drawImage' | 'fillRect'; args: unknown[] }[] = []
@@ -430,6 +438,110 @@ describe('GameCanvas quest synchronization', () => {
     expect(screen.queryByRole('button', { name: 'Поговорить с Пандой' })).not.toBeInTheDocument()
   })
 
+  it('opens a companion immediately through the real Canvas hit-test without requesting movement', () => {
+    const fake = fakeRuntime(snapshot({
+      camera: { x: 0, y: 0 },
+      viewport: { x: 3200, y: 2000 },
+    }))
+    vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      width: 3200,
+      height: 2000,
+      top: 0,
+      right: 3200,
+      bottom: 2000,
+      left: 0,
+      toJSON: () => ({}),
+    })
+    render(
+      <GameCanvas
+        {...propsFor(stateFor({ phase: 'explore' }))}
+        runtimeFactory={() => fake.runtime}
+      />,
+    )
+    const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
+
+    fireEvent.click(canvas, {
+      clientX: WORLD.companions.kapuchinator.position.x,
+      clientY: WORLD.companions.kapuchinator.position.y,
+    })
+
+    expect(callbacks.onCompanionClicked).toHaveBeenCalledWith('kapuchinator')
+    expect(fake.runtime.requestFloorTarget).not.toHaveBeenCalled()
+    expect(fake.runtime.requestCharacterInteraction).not.toHaveBeenCalled()
+  })
+
+  it('exposes two keyboard-only companion hotspots and locks them with the world', () => {
+    const fake = fakeRuntime()
+    const view = render(
+      <GameCanvas
+        {...propsFor(stateFor({ phase: 'explore' }))}
+        runtimeFactory={() => fake.runtime}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Погладить Капучинатора' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Погладить Паштета' })).toBeVisible()
+
+    view.rerender(
+      <GameCanvas
+        {...propsFor(stateFor({ phase: 'explore' }))}
+        runtimeFactory={() => fake.runtime}
+        interactionLocked
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Погладить Капучинатора' })).not.toBeInTheDocument()
+    expect(fake.runtime.setMovementLocked).toHaveBeenLastCalledWith(true)
+  })
+
+  it('focuses the remounted companion hotspot after an explicit close request', () => {
+    const fake = fakeRuntime()
+    const view = render(
+      <GameCanvas
+        {...propsFor(stateFor({ phase: 'explore' }))}
+        runtimeFactory={() => fake.runtime}
+        interactionLocked
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Погладить Капучинатора' })).not.toBeInTheDocument()
+
+    view.rerender(
+      <GameCanvas
+        {...propsFor(stateFor({ phase: 'explore' }))}
+        runtimeFactory={() => fake.runtime}
+        interactionLocked={false}
+        companionFocusRequest={{ companionId: 'kapuchinator', token: 1 }}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Погладить Капучинатора' })).toHaveFocus()
+  })
+
+  it('consumes each unchanged heart token once instead of restarting the burst forever', () => {
+    const raf = installRafHarness()
+    const fake = fakeRuntime(snapshot({ elapsedMs: 0 }))
+    render(
+      <GameCanvas
+        {...propsFor(stateFor({ phase: 'explore' }))}
+        companionHeartBurst={{ companionId: 'kapuchinator', token: 1 }}
+        runtimeFactory={() => fake.runtime}
+        reducedMotion={false}
+      />,
+    )
+
+    raf.flush(0)
+    const canvas = screen.getByRole('img', { name: 'Сказочный замок' })
+    expect(canvas).toHaveAttribute('data-companion-heart', 'kapuchinator')
+
+    fake.setSnapshot(snapshot({ elapsedMs: 1300 }))
+    raf.flush(16)
+    expect(canvas).toHaveAttribute('data-companion-heart', '')
+
+    fake.setSnapshot(snapshot({ elapsedMs: 1316 }))
+    raf.flush(32)
+    expect(canvas).toHaveAttribute('data-companion-heart', '')
+    expect(canvas).not.toHaveAttribute('data-companion-frames', /kapuchinator-petted/)
+  })
+
   it('routes Canvas character and closed-gate clicks through runtime requests', () => {
     installRafHarness()
     const fake = fakeRuntime(snapshot({ camera: { x: 0, y: 0 }, viewport: { x: 3200, y: 2000 } }))
@@ -733,6 +845,56 @@ describe('renderGameFrame', () => {
         [1792, 377, 64, 48],
       ])
     }
+  })
+
+  it('draws the approved hover names for both companion targets', () => {
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+    const first = recordingCanvasContext()
+    renderGameFrame(first.context, assets, runtime.snapshot(), stateFor({ phase: 'explore' }), {
+      hoveredCharacterId: null,
+      hoveredCompanionId: 'kapuchinator',
+      companionHeartEffect: null,
+      devicePixelRatio: 1,
+    })
+    expect(first.context.fillText).toHaveBeenCalledWith('Капучинатор', 1408, expect.any(Number))
+
+    const second = recordingCanvasContext()
+    renderGameFrame(second.context, assets, runtime.snapshot(), stateFor({ phase: 'explore' }), {
+      hoveredCharacterId: null,
+      hoveredCompanionId: 'pashtet',
+      companionHeartEffect: null,
+      devicePixelRatio: 1,
+    })
+    expect(second.context.fillText).toHaveBeenCalledWith('Паштет', 1824, expect.any(Number))
+  })
+
+  it('renders a petted rat during its heart effect and freezes both idles for reduced motion', () => {
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+    const petted = recordingCanvasContext()
+    renderGameFrame(petted.context, assets, runtime.snapshot(), stateFor({ phase: 'explore' }), {
+      hoveredCharacterId: null,
+      companionHeartEffect: { companionId: 'kapuchinator', progress: 0.25, reducedMotion: false },
+      reducedMotion: false,
+      devicePixelRatio: 1,
+    })
+    expect(petted.drawImage.mock.calls).toContainEqual([
+      assets.images['rat-companions'],
+      256, 0, 64, 48,
+      1379, 382, 58, 43,
+    ])
+
+    const reduced = recordingCanvasContext()
+    renderGameFrame(reduced.context, assets, runtime.snapshot(), stateFor({ phase: 'explore' }), {
+      hoveredCharacterId: null,
+      companionHeartEffect: null,
+      reducedMotion: true,
+      devicePixelRatio: 1,
+    })
+    const reducedCalls = reduced.drawImage.mock.calls.filter(([image]) => image === assets.images['rat-companions'])
+    expect(reducedCalls).toEqual([
+      [assets.images['rat-companions'], 0, 0, 64, 48, 1379, 382, 58, 43],
+      [assets.images['rat-companions'], 0, 48, 64, 48, 1792, 377, 64, 48],
+    ])
   })
 
   it('draws exactly two symmetric throne-entrance plants from the approved transparent atlas subrect', () => {
