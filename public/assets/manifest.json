@@ -144,6 +144,26 @@
       "critical": true
     },
     {
+      "id": "rat-companions",
+      "kind": "sheet",
+      "src": "/assets/companions/rat-companions.png",
+      "width": 320,
+      "height": 96,
+      "columns": 5,
+      "rows": 2,
+      "frame": { "width": 64, "height": 48 },
+      "rowSemantics": ["kapuchinator", "pashtet"],
+      "columnSemantics": ["idle-0", "idle-1", "idle-2", "idle-3", "petted"],
+      "frameIds": [
+        ["kapuchinator-idle-0", "kapuchinator-idle-1", "kapuchinator-idle-2", "kapuchinator-idle-3", "kapuchinator-petted"],
+        ["pashtet-idle-0", "pashtet-idle-1", "pashtet-idle-2", "pashtet-idle-3", "pashtet-petted"]
+      ],
+      "anchor": { "x": 0.5, "y": 1, "semantic": "bottom-center" },
+      "drawSize": { "width": 64, "height": 48 },
+      "alpha": true,
+      "critical": true
+    },
+    {
       "id": "ksyusha",
       "kind": "sheet",
       "src": "/assets/characters/ksyusha.png",

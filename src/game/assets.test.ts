@@ -28,13 +28,50 @@ const deferred = <T>() => {
 describe('asset manifest contract', () => {
   it('declares existing local PNGs with exact dimensions, grids, and anchors', () => {
     const parsed = validateAssetManifest(manifest)
-    expect(parsed.assets).toHaveLength(11)
+    expect(parsed.assets).toHaveLength(12)
     expect(parsed.assets.find(({ id }) => id === 'castle-base')).toMatchObject({
       src: '/assets/world/castle-base-cleaned.png',
       width: 3200,
       height: 2000,
       alpha: false,
     })
+
+    const companions = parsed.assets.find(({ id }) => id === 'rat-companions')
+    const expectedCompanionAsset = {
+      id: 'rat-companions',
+      kind: 'sheet',
+      src: '/assets/companions/rat-companions.png',
+      width: 320,
+      height: 96,
+      columns: 5,
+      rows: 2,
+      frame: { width: 64, height: 48 },
+      rowSemantics: ['kapuchinator', 'pashtet'],
+      columnSemantics: ['idle-0', 'idle-1', 'idle-2', 'idle-3', 'petted'],
+      frameIds: [
+        ['kapuchinator-idle-0', 'kapuchinator-idle-1', 'kapuchinator-idle-2', 'kapuchinator-idle-3', 'kapuchinator-petted'],
+        ['pashtet-idle-0', 'pashtet-idle-1', 'pashtet-idle-2', 'pashtet-idle-3', 'pashtet-petted'],
+      ],
+      anchor: { x: 0.5, y: 1, semantic: 'bottom-center' },
+      drawSize: { width: 64, height: 48 },
+      alpha: true,
+      critical: true,
+    }
+    expect(companions).toMatchObject(expectedCompanionAsset)
+    expect(pngDimensions(resolve(process.cwd(), 'public/assets/companions/rat-companions.png'))).toEqual({
+      width: 320,
+      height: 96,
+    })
+    expect(new Set(companions?.frameIds.flat()).size).toBe(10)
+
+    const malformedRatGrid = {
+      ...structuredClone(manifest),
+      assets: [
+        ...manifest.assets.filter(({ id }) => id !== 'rat-companions'),
+        { ...expectedCompanionAsset, columns: 4 },
+      ],
+    }
+    expect(() => validateAssetManifest(malformedRatGrid)).toThrow()
 
     for (const asset of parsed.assets) {
       expect(asset.src).toMatch(/^\/assets\/[^/].*\.png$/)

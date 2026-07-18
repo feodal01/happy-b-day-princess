@@ -3,6 +3,7 @@ import type { Anchor, Rect, Size } from './geometry'
 export type AssetId =
   | 'castle-base'
   | 'castle-props'
+  | 'rat-companions'
   | 'ksyusha'
   | 'lena'
   | 'fry'
@@ -61,6 +62,7 @@ export interface AssetLoaders {
 const ASSET_IDS = [
   'castle-base',
   'castle-props',
+  'rat-companions',
   'ksyusha',
   'lena',
   'fry',
@@ -163,6 +165,19 @@ const requireAsset = (assets: readonly AssetDefinition[], id: AssetId): AssetDef
 }
 
 const validateAnimationContract = (assets: readonly AssetDefinition[]): void => {
+  const companions = requireAsset(assets, 'rat-companions')
+  assert(companions.rows === 2 && companions.columns === 5, 'invalid rat companion grid')
+  assert(
+    JSON.stringify(companions.frameIds) === JSON.stringify([
+      ['kapuchinator-idle-0', 'kapuchinator-idle-1', 'kapuchinator-idle-2', 'kapuchinator-idle-3', 'kapuchinator-petted'],
+      ['pashtet-idle-0', 'pashtet-idle-1', 'pashtet-idle-2', 'pashtet-idle-3', 'pashtet-petted'],
+    ]),
+    'invalid rat companion frames',
+  )
+  assert(
+    companions.frame.width === 64 && companions.frame.height === 48,
+    'invalid rat companion frame size',
+  )
   const hero = requireAsset(assets, 'ksyusha')
   assert(arraysEqual(hero.rowSemantics, ['down', 'left', 'right', 'up']), 'invalid Ksyusha directional rows')
   assert(
