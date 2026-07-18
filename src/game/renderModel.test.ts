@@ -3,6 +3,7 @@ import {
   HOVER_GLOW,
   buildRenderCommands,
   buildRenderList,
+  sampleCompanionFrame,
   sampleHeroFrame,
   sampleNpcFrame,
   sampleReveal,
@@ -26,6 +27,15 @@ describe('buildRenderList', () => {
         { id: 'fry', layer: 'actor', bottomY: 700 },
       ]),
     ).toEqual(['castle-base', 'hall-table', 'fry', 'ksyusha', 'closed-south-gate', 'spark'])
+  })
+
+  it('depth-sorts seated companions with the other actors', () => {
+    expect(buildRenderList([
+      { id: 'castle-base', layer: 'background', bottomY: 0 },
+      { id: 'companion-kapuchinator', layer: 'actor', bottomY: 425 },
+      { id: 'zhenya', layer: 'actor', bottomY: 430 },
+      { id: 'companion-pashtet', layer: 'actor', bottomY: 425 },
+    ])).toEqual(['castle-base', 'companion-kapuchinator', 'companion-pashtet', 'zhenya'])
   })
 
   it('keeps the unwanted wall panels out of the production render list', () => {
@@ -52,6 +62,26 @@ describe('buildRenderList', () => {
 })
 
 describe('animation frame sampling', () => {
+  it('samples slow offset rat idles, petted reactions and reduced motion without changing anchors', () => {
+    expect([0, 400, 800, 1200, 1600, 2000, 2400, 2800, 3200].map((time) =>
+      sampleCompanionFrame(time, 'kapuchinator', false, false).frameId,
+    )).toEqual([
+      'kapuchinator-idle-0',
+      'kapuchinator-idle-0',
+      'kapuchinator-idle-1',
+      'kapuchinator-idle-0',
+      'kapuchinator-idle-2',
+      'kapuchinator-idle-0',
+      'kapuchinator-idle-3',
+      'kapuchinator-idle-0',
+      'kapuchinator-idle-0',
+    ])
+    expect(sampleCompanionFrame(0, 'pashtet', false, false).frameId).toBe('pashtet-idle-1')
+    expect(sampleCompanionFrame(0, 'kapuchinator', true, false).frameId).toBe('kapuchinator-petted')
+    expect(sampleCompanionFrame(1600, 'pashtet', false, true).frameId).toBe('pashtet-idle-0')
+    expect(sampleCompanionFrame(1600, 'pashtet', true, true).frameId).toBe('pashtet-petted')
+  })
+
   it('selects four directional walk frames over 360ms and two idle frames over 1200ms', () => {
     expect([0, 90, 180, 270, 360].map((time) => sampleHeroFrame(time, true, 'left').frameId)).toEqual([
       'left-walk-0',

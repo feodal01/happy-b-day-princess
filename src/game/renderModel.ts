@@ -1,3 +1,4 @@
+import type { CompanionId } from '../content/companionContent'
 import type { CharacterId } from '../quest/types'
 import type { VisualMode } from './world'
 
@@ -21,7 +22,7 @@ export interface RenderCommand extends RenderItem {
 }
 
 export interface FrameSample {
-  assetId: 'ksyusha' | CharacterId
+  assetId: 'ksyusha' | 'rat-companions' | CharacterId
   frameId: string
 }
 
@@ -81,6 +82,33 @@ export const buildRenderCommands = (items: readonly RenderItem[]): RenderCommand
 export const buildRenderList = (items: readonly RenderItem[]): string[] => buildRenderCommands(items).map(({ id }) => id)
 
 const positiveModulo = (value: number, divisor: number): number => ((value % divisor) + divisor) % divisor
+
+const COMPANION_IDLE_SEQUENCE = [
+  'idle-0',
+  'idle-0',
+  'idle-1',
+  'idle-0',
+  'idle-2',
+  'idle-0',
+  'idle-3',
+  'idle-0',
+] as const
+
+export const sampleCompanionFrame = (
+  elapsedMs: number,
+  id: CompanionId,
+  reacting: boolean,
+  reducedMotion: boolean,
+): FrameSample => {
+  if (reacting) return { assetId: 'rat-companions', frameId: `${id}-petted` }
+  if (reducedMotion) return { assetId: 'rat-companions', frameId: `${id}-idle-0` }
+  const phaseOffsetMs = id === 'pashtet' ? 800 : 0
+  const index = Math.floor(positiveModulo(elapsedMs + phaseOffsetMs, 3200) / 400)
+  return {
+    assetId: 'rat-companions',
+    frameId: `${id}-${COMPANION_IDLE_SEQUENCE[index]}`,
+  }
+}
 
 export const sampleHeroFrame = (elapsedMs: number, moving: boolean, direction: HeroDirection): FrameSample => {
   const frameCount = moving ? 4 : 2

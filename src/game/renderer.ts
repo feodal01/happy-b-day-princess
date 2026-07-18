@@ -1,8 +1,9 @@
+import { COMPANION_IDS, type CompanionId } from '../content/companionContent'
 import { CHARACTER_IDS, QUEST_CONTENT } from '../content/questContent'
 import type { CharacterId, QuestState } from '../quest/types'
 import { frameSourceRect, type AssetId, type LoadedGameAssets } from './assets'
 import type { Anchor, Rect, Size, Vec2 } from './geometry'
-import { buildRenderCommands, sampleHeroFrame, sampleNpcFrame } from './renderModel'
+import { buildRenderCommands, sampleCompanionFrame, sampleHeroFrame, sampleNpcFrame } from './renderModel'
 import type { GameRuntimeSnapshot } from './runtime'
 import { SOUTH_GATE_CROWN_TRIANGLE, WORLD, type WorldObject } from './world'
 
@@ -387,6 +388,11 @@ export const renderGameFrame = (
   const renderItems = [
     { id: 'castle-base', layer: 'background' as const, bottomY: 0 },
     ...WORLD.objects.map(({ id, visualMode, worldPosition }) => ({ id, visualMode, bottomY: worldPosition.y })),
+    ...COMPANION_IDS.map((id) => ({
+      id: `companion-${id}`,
+      layer: 'actor' as const,
+      bottomY: WORLD.companions[id].position.y,
+    })),
     ...CHARACTER_IDS.map((id) => ({ id, layer: 'actor' as const, bottomY: runtime.npcs[id].position.y, hovered: id === hoveredCharacterId })),
     { id: 'ksyusha', layer: 'actor' as const, bottomY: runtime.hero.position.y },
     ...CHARACTER_IDS.map((id) => ({
@@ -427,6 +433,18 @@ export const renderGameFrame = (
     }
     if ((CHARACTER_IDS as readonly string[]).includes(command.id)) {
       drawActor(context, assets, runtime, state, command.id as CharacterId, command.glow)
+      continue
+    }
+    if (command.id.startsWith('companion-')) {
+      const id = command.id.slice('companion-'.length) as CompanionId
+      const companion = WORLD.companions[id]
+      const frame = sampleCompanionFrame(runtime.elapsedMs, id, false, false)
+      drawSprite(context, assets, {
+        ...frame,
+        position: companion.position,
+        drawSize: companion.drawSize,
+        glow: command.glow,
+      })
       continue
     }
     if (command.id.startsWith('gift-')) {

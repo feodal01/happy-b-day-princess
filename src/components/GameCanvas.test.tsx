@@ -702,6 +702,39 @@ describe('GameCanvas quest synchronization', () => {
 })
 
 describe('renderGameFrame', () => {
+  it('animates both rat source frames while keeping their destination rectangles literally stable', () => {
+    const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
+    const callsAt = (elapsedMs: number) => {
+      const { context, drawImage } = recordingCanvasContext()
+      renderGameFrame(
+        context,
+        assets,
+        { ...runtime.snapshot(), elapsedMs },
+        stateFor({ phase: 'explore' }),
+        { hoveredCharacterId: null, devicePixelRatio: 1 },
+      )
+      return drawImage.mock.calls.filter(([image]) => image === assets.images['rat-companions'])
+    }
+
+    const callsByTime = [0, 800, 1600, 2400].map((elapsedMs) => callsAt(elapsedMs))
+    expect(callsByTime[0]).toEqual([
+      [assets.images['rat-companions'], 0, 0, 64, 48, 1379, 382, 58, 43],
+      [assets.images['rat-companions'], 64, 48, 64, 48, 1792, 377, 64, 48],
+    ])
+    expect(callsByTime.map((calls) => calls.map((call) => call.slice(1, 5)))).toEqual([
+      [[0, 0, 64, 48], [64, 48, 64, 48]],
+      [[64, 0, 64, 48], [128, 48, 64, 48]],
+      [[128, 0, 64, 48], [192, 48, 64, 48]],
+      [[192, 0, 64, 48], [0, 48, 64, 48]],
+    ])
+    for (const calls of callsByTime) {
+      expect(calls.map((call) => call.slice(5))).toEqual([
+        [1379, 382, 58, 43],
+        [1792, 377, 64, 48],
+      ])
+    }
+  })
+
   it('draws exactly two symmetric throne-entrance plants from the approved transparent atlas subrect', () => {
     const { context, drawImage } = recordingCanvasContext()
     const runtime = createGameRuntime({ viewport: { x: 1280, y: 720 } })
@@ -720,8 +753,8 @@ describe('renderGameFrame', () => {
         sourceHeight === 84,
     )
     expect(plantCalls).toEqual([
-      [assets.images['castle-props'], 342, 650, 52, 84, 1366, 736, 52, 84],
-      [assets.images['castle-props'], 342, 650, 52, 84, 1782, 736, 52, 84],
+      [assets.images['castle-props'], 342, 650, 52, 84, 1422, 642, 52, 84],
+      [assets.images['castle-props'], 342, 650, 52, 84, 1726, 642, 52, 84],
     ])
     const firstActorIndex = drawImage.mock.calls.findIndex(([image]) => image === assets.images.panda)
     expect(drawImage.mock.calls.indexOf(plantCalls[0])).toBeLessThan(firstActorIndex)

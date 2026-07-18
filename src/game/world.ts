@@ -1,3 +1,4 @@
+import type { CompanionId } from '../content/companionContent'
 import type { CharacterId } from '../quest/types'
 import type { Anchor, Rect, Size, Vec2 } from './geometry'
 import { createGrid, type Cell, type WalkGrid } from './navigation'
@@ -100,6 +101,14 @@ export interface GiftDefinition {
   position: Vec2
 }
 
+export interface CompanionDefinition {
+  companionId: CompanionId
+  roomId: 'throne-room'
+  position: Vec2
+  drawSize: Size
+  hitBox: Rect
+}
+
 export interface WorldDefinition {
   width: number
   height: number
@@ -112,6 +121,7 @@ export interface WorldDefinition {
   interactionRadius: number
   npcs: Readonly<Record<CharacterId, NpcDefinition>>
   gifts: Readonly<Record<CharacterId, GiftDefinition>>
+  companions: Readonly<Record<CompanionId, CompanionDefinition>>
   objects: readonly WorldObject[]
   collisionRegions: readonly CollisionRegion[]
   grid: WalkGrid
@@ -221,8 +231,8 @@ const thronePlantObject = (id: string, worldPosition: Vec2): WorldObject => ({
 })
 
 const THRONE_PLANTS = [
-  thronePlantObject('hall-throne-plant-west', { x: 1392, y: 820 }),
-  thronePlantObject('hall-throne-plant-east', { x: 1808, y: 820 }),
+  thronePlantObject('hall-throne-plant-west', { x: 1448, y: 726 }),
+  thronePlantObject('hall-throne-plant-east', { x: 1752, y: 726 }),
 ] as const satisfies readonly WorldObject[]
 
 const OBJECTS = [
@@ -429,6 +439,23 @@ const GIFTS = {
   zhenya: { characterId: 'zhenya', position: { x: 1651, y: 1233 } },
 } as const satisfies Readonly<Record<CharacterId, GiftDefinition>>
 
+const COMPANIONS = {
+  kapuchinator: {
+    companionId: 'kapuchinator',
+    roomId: 'throne-room',
+    position: { x: 1408, y: 425 },
+    drawSize: { width: 58, height: 43 },
+    hitBox: { x: 1379, y: 382, width: 58, height: 43 },
+  },
+  pashtet: {
+    companionId: 'pashtet',
+    roomId: 'throne-room',
+    position: { x: 1824, y: 425 },
+    drawSize: { width: 64, height: 48 },
+    hitBox: { x: 1792, y: 377, width: 64, height: 48 },
+  },
+} as const satisfies Readonly<Record<CompanionId, CompanionDefinition>>
+
 export const WORLD: WorldDefinition = {
   width: WORLD_WIDTH,
   height: WORLD_HEIGHT,
@@ -449,6 +476,7 @@ export const WORLD: WorldDefinition = {
   interactionRadius: 112,
   npcs: NPCS,
   gifts: GIFTS,
+  companions: COMPANIONS,
   objects: OBJECTS,
   collisionRegions: COLLISION_REGIONS,
   grid: buildWalkGrid(Object.values(NPCS).map(({ cell }) => cell)),

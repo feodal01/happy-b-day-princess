@@ -68,6 +68,60 @@ const cellCenter = (cell: { x: number; y: number }) => ({
 })
 
 describe('WORLD', () => {
+  it('moves both small plants directly beside the open throne passage', () => {
+    const plants = WORLD.objects.filter(({ id }) => id.startsWith('hall-throne-plant'))
+    expect(plants.map(({ worldPosition, footprint }) => ({ worldPosition, footprint }))).toEqual([
+      {
+        worldPosition: { x: 1448, y: 726 },
+        footprint: { x: 1422, y: 642, width: 52, height: 84 },
+      },
+      {
+        worldPosition: { x: 1752, y: 726 },
+        footprint: { x: 1726, y: 642, width: 52, height: 84 },
+      },
+    ])
+    expect(findPath(WORLD.grid, { x: 50, y: 26 }, { x: 50, y: 18 })).not.toBeNull()
+    for (const x of [47, 48, 49, 50, 51, 52]) {
+      expect(WORLD.grid.blocked.has(`${x},21`), `throne passage ${x},21`).toBe(false)
+    }
+  })
+
+  it('seats two non-quest companions inside the existing throne benches', () => {
+    expect(WORLD.companions).toEqual({
+      kapuchinator: {
+        companionId: 'kapuchinator',
+        roomId: 'throne-room',
+        position: { x: 1408, y: 425 },
+        drawSize: { width: 58, height: 43 },
+        hitBox: { x: 1379, y: 382, width: 58, height: 43 },
+      },
+      pashtet: {
+        companionId: 'pashtet',
+        roomId: 'throne-room',
+        position: { x: 1824, y: 425 },
+        drawSize: { width: 64, height: 48 },
+        hitBox: { x: 1792, y: 377, width: 64, height: 48 },
+      },
+    })
+    expect(WORLD.companions.kapuchinator.drawSize.width / WORLD.companions.pashtet.drawSize.width)
+      .toBeCloseTo(0.9, 1)
+    expect(WORLD.companions.kapuchinator.drawSize.height / WORLD.companions.pashtet.drawSize.height)
+      .toBeCloseTo(0.9, 1)
+    for (const [companionId, benchId] of [
+      ['kapuchinator', 'throne-bench-west'],
+      ['pashtet', 'throne-bench-east'],
+    ] as const) {
+      const bench = WORLD.collisionRegions.find(({ id }) => id === benchId)
+      if (bench === undefined) throw new Error(`Missing ${benchId}`)
+      const anchor = WORLD.companions[companionId].position
+      expect(anchor.x).toBeGreaterThanOrEqual(bench.footprint.x)
+      expect(anchor.x).toBeLessThanOrEqual(bench.footprint.x + bench.footprint.width)
+      expect(anchor.y).toBeGreaterThanOrEqual(bench.footprint.y)
+      expect(anchor.y).toBeLessThanOrEqual(bench.footprint.y + bench.footprint.height)
+    }
+    expect(WORLD.collisionRegions.some(({ id }) => id.includes('kapuchinator') || id.includes('pashtet'))).toBe(false)
+  })
+
   it('matches the polished fireplace furniture and leaves the visible carpet corridor walkable', () => {
     expect(
       WORLD.collisionRegions
@@ -281,18 +335,18 @@ describe('WORLD', () => {
         id: 'hall-throne-plant-west',
         assetFrameId: 'plant-cluster',
         visualMode: 'prop',
-        worldPosition: { x: 1392, y: 820 },
+        worldPosition: { x: 1448, y: 726 },
         drawSize: { width: 52, height: 84 },
-        footprint: { x: 1366, y: 736, width: 52, height: 84 },
+        footprint: { x: 1422, y: 642, width: 52, height: 84 },
         sourceRect: { x: 342, y: 650, width: 52, height: 84 },
       },
       {
         id: 'hall-throne-plant-east',
         assetFrameId: 'plant-cluster',
         visualMode: 'prop',
-        worldPosition: { x: 1808, y: 820 },
+        worldPosition: { x: 1752, y: 726 },
         drawSize: { width: 52, height: 84 },
-        footprint: { x: 1782, y: 736, width: 52, height: 84 },
+        footprint: { x: 1726, y: 642, width: 52, height: 84 },
         sourceRect: { x: 342, y: 650, width: 52, height: 84 },
       },
     ])
@@ -302,7 +356,7 @@ describe('WORLD', () => {
         .map(({ id, footprint }) => ({ id, footprint })),
     ).toEqual(plants.map(({ id, footprint }) => ({ id, footprint })))
 
-    for (const key of ['42,23', '44,25', '55,23', '57,25']) {
+    for (const key of ['44,20', '45,22', '54,20', '55,22']) {
       expect(WORLD.grid.blocked.has(key), `throne plant ${key}`).toBe(true)
     }
     for (const y of [23, 24, 25]) {
