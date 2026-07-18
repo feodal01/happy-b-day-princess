@@ -29,11 +29,21 @@ describe('asset manifest contract', () => {
   it('declares existing local PNGs with exact dimensions, grids, and anchors', () => {
     const parsed = validateAssetManifest(manifest)
     expect(parsed.assets).toHaveLength(12)
-    expect(parsed.assets.find(({ id }) => id === 'castle-base')).toMatchObject({
-      src: '/assets/world/castle-base-cleaned.png',
+    const castleBase = parsed.assets.find(({ id }) => id === 'castle-base')
+    expect(castleBase).toMatchObject({
+      kind: 'image',
+      src: '/assets/world/castle-base-polished.png',
       width: 3200,
       height: 2000,
-      alpha: false,
+      columns: 1,
+      rows: 1,
+      frame: { width: 3200, height: 2000 },
+      frameIds: [['complete-castle-floor']],
+      critical: true,
+    })
+    expect(pngDimensions(resolve(process.cwd(), 'public/assets/world/castle-base-polished.png'))).toEqual({
+      width: 3200,
+      height: 2000,
     })
 
     const companions = parsed.assets.find(({ id }) => id === 'rat-companions')

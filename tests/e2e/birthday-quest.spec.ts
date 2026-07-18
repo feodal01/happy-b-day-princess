@@ -356,6 +356,51 @@ const verifyAudit = (audit: Audit): void => {
   expect(audit.errors).toEqual([])
 }
 
+test('changes the baked castle only inside the approved fireplace-chair crop', async ({ page }) => {
+  await page.goto('/')
+  const diff = await page.evaluate(async () => {
+    const load = (src: string): Promise<HTMLImageElement> => new Promise((resolveImage, rejectImage) => {
+      const image = new Image()
+      image.onload = () => resolveImage(image)
+      image.onerror = () => rejectImage(new Error(`Unable to load ${src}`))
+      image.src = src
+    })
+    const [before, after] = await Promise.all([
+      load('/assets/world/castle-base-cleaned.png'),
+      load('/assets/world/castle-base-polished.png'),
+    ])
+    const canvas = document.createElement('canvas')
+    canvas.width = 3200
+    canvas.height = 2000
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (context === null) throw new Error('2D context unavailable')
+    context.drawImage(before, 0, 0)
+    const beforePixels = context.getImageData(0, 0, 3200, 2000).data
+    context.clearRect(0, 0, 3200, 2000)
+    context.drawImage(after, 0, 0)
+    const afterPixels = context.getImageData(0, 0, 3200, 2000).data
+    let inside = 0
+    let outside = 0
+    for (let offset = 0; offset < beforePixels.length; offset += 4) {
+      if (
+        beforePixels[offset] === afterPixels[offset] &&
+        beforePixels[offset + 1] === afterPixels[offset + 1] &&
+        beforePixels[offset + 2] === afterPixels[offset + 2] &&
+        beforePixels[offset + 3] === afterPixels[offset + 3]
+      ) continue
+      const pixel = offset / 4
+      const x = pixel % 3200
+      const y = Math.floor(pixel / 3200)
+      if (x >= 2240 && x < 2592 && y >= 896 && y < 1376) inside += 1
+      else outside += 1
+    }
+    return { inside, outside }
+  })
+
+  expect(diff.outside).toBe(0)
+  expect(diff.inside).toBeGreaterThan(0)
+})
+
 test('painted lower door edges route through the matching openings', async ({ page }) => {
   await page.goto('/')
   await startStory(page)

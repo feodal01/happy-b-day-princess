@@ -85,7 +85,7 @@
     {
       "id": "castle-base",
       "kind": "image",
-      "src": "/assets/world/castle-base-cleaned.png",
+      "src": "/assets/world/castle-base-polished.png",
       "width": 3200,
       "height": 2000,
       "columns": 1,

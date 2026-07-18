@@ -57,7 +57,7 @@ const characterIds = ['fry', 'panda', 'lena', 'jessie', 'zhenya'] as const satis
 const blockedVisualSamples = {
   hall: ['34,26', '65,26', '34,44', '65,44', '32,40', '67,40', '40,55', '50,55', '60,55'],
   garden: ['22,46', '27,49', '10,35', '16,42'],
-  fireplace: ['74,29', '84,29', '95,31', '87,31', '73,38', '95,43'],
+  fireplace: ['74,29', '84,29', '95,31', '87,31', '74,34', '95,43'],
   mirror: ['71,13', '77,13', '83,13', '89,14', '95,14'],
   throne: ['37,10', '44,10', '55,10', '63,10'],
 } as const
@@ -68,6 +68,48 @@ const cellCenter = (cell: { x: number; y: number }) => ({
 })
 
 describe('WORLD', () => {
+  it('matches the polished fireplace furniture and leaves the visible carpet corridor walkable', () => {
+    expect(
+      WORLD.collisionRegions
+        .filter(({ id }) => [
+          'fireplace-chair-west',
+          'fireplace-chair-east-north',
+          'fireplace-chair-east-south',
+          'fireplace-low-table',
+        ].includes(id))
+        .map(({ id, footprint }) => ({ id, footprint })),
+    ).toEqual([
+      {
+        id: 'fireplace-chair-west',
+        footprint: { x: 2344, y: 958, width: 190, height: 250 },
+      },
+      {
+        id: 'fireplace-chair-east-north',
+        footprint: { x: 2864, y: 1216, width: 160, height: 184 },
+      },
+      {
+        id: 'fireplace-chair-east-south',
+        footprint: { x: 2944, y: 1224, width: 192, height: 272 },
+      },
+      {
+        id: 'fireplace-low-table',
+        footprint: { x: 2624, y: 1394, width: 184, height: 160 },
+      },
+    ])
+    expect(WORLD.collisionRegions.some(({ id }) => id === 'fireplace-chairs-east')).toBe(false)
+
+    expect(WORLD.grid.blocked.has('72,39'), 'old west-chair floor').toBe(false)
+    expect(WORLD.grid.blocked.has('74,34'), 'moved west chair').toBe(true)
+    for (const key of ['88,43', '88,44', '89,44', '90,44']) {
+      expect(WORLD.grid.blocked.has(key), `visible fireplace carpet ${key}`).toBe(false)
+    }
+
+    const carpetRoute = findPath(WORLD.grid, { x: 87, y: 42 }, { x: 90, y: 44 })
+    expect(carpetRoute).not.toBeNull()
+    expect(carpetRoute?.length).toBeLessThanOrEqual(6)
+    expect(carpetRoute).toContainEqual({ x: 88, y: 44 })
+  })
+
   it('matches the accepted manifest geometry and exact hall portals', () => {
     expect({ width: WORLD.width, height: WORLD.height }).toEqual({
       width: manifest.world.width,

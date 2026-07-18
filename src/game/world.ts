@@ -279,10 +279,11 @@ const COLLISION_REGIONS = [
 
   { id: 'fireplace-back-wall', roomId: 'fireplace-room', footprint: { x: 2230, y: 762, width: 914, height: 293 } },
   { id: 'fireplace-hearth', roomId: 'fireplace-room', footprint: { x: 2500, y: 950, width: 430, height: 345 } },
-  { id: 'fireplace-chair-west', roomId: 'fireplace-room', footprint: { x: 2280, y: 1070, width: 190, height: 250 } },
+  { id: 'fireplace-chair-west', roomId: 'fireplace-room', footprint: { x: 2344, y: 958, width: 190, height: 250 } },
   { id: 'fireplace-clock', roomId: 'fireplace-room', footprint: { x: 2980, y: 840, width: 150, height: 390 } },
-  { id: 'fireplace-chairs-east', roomId: 'fireplace-room', footprint: { x: 2860, y: 1210, width: 280, height: 305 } },
-  { id: 'fireplace-low-table', roomId: 'fireplace-room', footprint: { x: 2630, y: 1390, width: 260, height: 205 } },
+  { id: 'fireplace-chair-east-north', roomId: 'fireplace-room', footprint: { x: 2864, y: 1216, width: 160, height: 184 } },
+  { id: 'fireplace-chair-east-south', roomId: 'fireplace-room', footprint: { x: 2944, y: 1224, width: 192, height: 272 } },
+  { id: 'fireplace-low-table', roomId: 'fireplace-room', footprint: { x: 2624, y: 1394, width: 184, height: 160 } },
   { id: 'fireplace-chair-southwest', roomId: 'fireplace-room', footprint: { x: 2230, y: 1470, width: 240, height: 280 } },
   { id: 'fireplace-bottom-wall', roomId: 'fireplace-room', footprint: { x: 2230, y: 1780, width: 914, height: 164 } },
 ] as const satisfies readonly CollisionRegion[]
