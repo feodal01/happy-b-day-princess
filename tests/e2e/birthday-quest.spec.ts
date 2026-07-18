@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { COMPANION_CONTENT, type CompanionId } from '../../src/content/companionContent'
 import { CHARACTER_IDS, QUEST_CONTENT } from '../../src/content/questContent'
 import type { CharacterId } from '../../src/quest/types'
 import { findPath, type Cell } from '../../src/game/navigation'
@@ -187,6 +188,23 @@ const hoverCharacter = async (page: Page, id: CharacterId): Promise<void> => {
 const clickCharacter = async (page: Page, id: CharacterId): Promise<void> => {
   const point = await screenPointForWorld(page, WORLD.npcs[id].position)
   await assertCanvasOwnsPoint(page, point)
+  await page.mouse.click(point.x, point.y)
+}
+
+const clickCompanion = async (page: Page, id: CompanionId): Promise<void> => {
+  await waitForCameraStable(page)
+  const diagnosticPoint = await screenPointForWorld(page, WORLD.companions[id].position)
+  const hotspotBox = await page.getByRole('button', { name: COMPANION_CONTENT[id].inspectLabel }).boundingBox()
+  if (hotspotBox === null) throw new Error(`Companion hotspot ${id} has no bounding box`)
+  const point = {
+    x: hotspotBox.x + hotspotBox.width / 2,
+    y: hotspotBox.y + hotspotBox.height,
+  }
+  expect(point.x).toBeCloseTo(diagnosticPoint.x, 0)
+  expect(point.y).toBeCloseTo(diagnosticPoint.y, 0)
+  await assertCanvasOwnsPoint(page, point)
+  await page.mouse.move(point.x, point.y)
+  await expect(canvasFor(page)).toHaveAttribute('data-hovered-companion', id)
   await page.mouse.click(point.x, point.y)
 }
 
@@ -436,6 +454,7 @@ test('painted lower door edges route through the matching openings', async ({ pa
 test('real Canvas blocks named raster obstacles and reaches the exact table fringe', async ({ page }) => {
   await page.goto('/')
   await startStory(page)
+  const viewport = page.viewportSize()!
   const canvas = canvasFor(page)
 
   await moveToCell(page, { x: 45, y: 37 })
@@ -455,20 +474,52 @@ test('real Canvas blocks named raster obstacles and reaches the exact table frin
     await expect(canvas).toHaveAttribute('data-hero-cell', `${clearedCell.x},${clearedCell.y}`)
   }
 
+  for (const oldPlantCell of [
+    { x: 43, y: 25 },
+    { x: 56, y: 25 },
+  ] as const) {
+    await moveToCell(page, oldPlantCell)
+    await expect(canvas).toHaveAttribute('data-hero-cell', `${oldPlantCell.x},${oldPlantCell.y}`)
+  }
+
   await moveToCell(page, { x: 50, y: 26 })
-  await expectBlockedWorldPoint(page, 'west throne-entry plant', { x: 1392, y: 778 })
-  await expectBlockedWorldPoint(page, 'east throne-entry plant', { x: 1808, y: 778 })
+  await expectBlockedWorldPoint(page, 'west throne-entry plant at 1448,684', { x: 1448, y: 684 })
+  await expectBlockedWorldPoint(page, 'east throne-entry plant at 1752,684', { x: 1752, y: 684 })
+
+  for (const passageCell of [
+    { x: 47, y: 21 },
+    { x: 50, y: 18 },
+    { x: 52, y: 21 },
+  ] as const) {
+    await moveToCell(page, passageCell)
+    await expect(canvas).toHaveAttribute('data-hero-cell', `${passageCell.x},${passageCell.y}`)
+  }
 
   await moveToCell(page, { x: 28, y: 40 })
   await expectBlockedWorldPoint(page, 'garden foliage', { x: 700, y: 1000 })
 
   await moveToCell(page, { x: 50, y: 18 })
-  await expectBlockedWorldPoint(page, 'throne bench', { x: 1400, y: 420 })
+  await expectBlockedWorldPoint(page, 'throne bench outside the companion hitbox', { x: 1480, y: 450 })
 
   await moveToCell(page, { x: 78, y: 19 })
   await expectBlockedWorldPoint(page, 'mirror chaise', { x: 2950, y: 550 })
 
-  await moveToCell(page, { x: 79, y: 47 })
+  await moveToCell(page, { x: 72, y: 39 })
+  await expect(canvas).toHaveAttribute('data-hero-cell', '72,39')
+  await moveToCell(page, { x: 79, y: 41 })
+  await expectBlockedWorldPoint(page, 'moved fireplace west chair', { x: 2400, y: 1100 })
+  await page.screenshot({
+    path: resolve(process.cwd(), `docs/qa/fireplace-${viewport.width}x${viewport.height}.png`),
+  })
+
+  for (const carpetCell of [
+    { x: 88, y: 43 },
+    { x: 88, y: 44 },
+    { x: 90, y: 44 },
+  ] as const) {
+    await moveToCell(page, carpetCell)
+    await expect(canvas).toHaveAttribute('data-hero-cell', `${carpetCell.x},${carpetCell.y}`)
+  }
   await expectBlockedWorldPoint(page, 'fireplace low table', { x: 2760, y: 1480 })
 
   await moveToCell(page, { x: 50, y: 50 })
@@ -480,6 +531,7 @@ test('real Canvas blocks named raster obstacles and reaches the exact table frin
 
 test('completes the free-order Canvas quest, stays, repeats, and reloads without persistence', async ({ page }, testInfo) => {
   const audit = installAudit(page)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
   const viewport = page.viewportSize()!
   await expect(page.locator('.title-screen')).toBeVisible()
@@ -512,7 +564,6 @@ test('completes the free-order Canvas quest, stays, repeats, and reloads without
     jessie: 'garden',
     zhenya: 'throne',
     lena: 'mirror',
-    fry: 'fireplace',
   }
   for (const { id, roomId, approach } of TOUR) {
     await moveToCell(page, approach)
@@ -524,6 +575,41 @@ test('completes the free-order Canvas quest, stays, repeats, and reloads without
       await page.screenshot({
         path: resolve(process.cwd(), `docs/qa/${shotName}-${viewport.width}x${viewport.height}.png`),
       })
+    }
+    if (id === 'zhenya') {
+      const progressBeforeCompanions = await page.locator('.progress-plaque').textContent()
+      const giftStatesBeforeCompanions = await canvas.getAttribute('data-gift-states')
+      await expect(canvas).toHaveAttribute(
+        'data-companion-frames',
+        /kapuchinator=kapuchinator-idle-[0-3],pashtet=pashtet-idle-[0-3]/,
+      )
+      const framesBefore = await canvas.getAttribute('data-companion-frames')
+      await expect
+        .poll(() => canvas.getAttribute('data-companion-frames'), { intervals: [100], timeout: 1800 })
+        .not.toBe(framesBefore)
+
+      await clickCompanion(page, 'kapuchinator')
+      const kapuchinator = page.getByRole('dialog', { name: 'Капучинатор' })
+      await expect(kapuchinator).toContainText(COMPANION_CONTENT.kapuchinator.initialText)
+      await kapuchinator.getByRole('button', { name: 'Погладить' }).click()
+      await expect(kapuchinator).toContainText(COMPANION_CONTENT.kapuchinator.pettedText)
+      await expect(canvas).toHaveAttribute('data-companion-heart', 'kapuchinator')
+      await expect(canvas).toHaveAttribute('data-companion-frames', /kapuchinator=kapuchinator-petted/)
+      await page.screenshot({
+        path: resolve(process.cwd(), `docs/qa/companions-${viewport.width}x${viewport.height}.png`),
+      })
+      await kapuchinator.getByRole('button', { name: 'Вернуться в замок' }).click()
+      await expect(page.getByRole('button', { name: 'Погладить Капучинатора' })).toBeFocused()
+
+      const pashtetHotspot = page.getByRole('button', { name: 'Погладить Паштета' })
+      await pashtetHotspot.focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('dialog', { name: 'Паштет' })).toContainText(COMPANION_CONTENT.pashtet.initialText)
+      await page.keyboard.press('Escape')
+      await expect(pashtetHotspot).toBeFocused()
+
+      await expect(page.locator('.progress-plaque')).toHaveText(progressBeforeCompanions ?? '')
+      await expect(canvas).toHaveAttribute('data-gift-states', giftStatesBeforeCompanions ?? '')
     }
   }
 
