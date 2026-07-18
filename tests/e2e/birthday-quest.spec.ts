@@ -27,6 +27,7 @@ const TOUR: readonly { id: CharacterId; roomId: keyof typeof ROOM_LABELS; approa
 
 const REVEAL_ORDER = ['zhenya', 'jessie', 'fry', 'lena', 'panda'] as const satisfies readonly CharacterId[]
 const APPROACH_BY_ID = Object.fromEntries(TOUR.map(({ id, approach }) => [id, approach])) as Record<CharacterId, Cell>
+const APPROVED_FIREPLACE_RASTER_RGBA_SHA256 = '7159c136defe3ea9432293901ca3603349a71655231e6c75da3488b3773e6cbc'
 
 interface AssetManifest {
   assets: readonly { src: string }[]
@@ -358,7 +359,7 @@ const verifyAudit = (audit: Audit): void => {
 
 test('changes the baked castle only inside the approved fireplace-chair crop', async ({ page }) => {
   await page.goto('/')
-  const diff = await page.evaluate(async () => {
+  const raster = await page.evaluate(async () => {
     const load = (src: string): Promise<HTMLImageElement> => new Promise((resolveImage, rejectImage) => {
       const image = new Image()
       image.onload = () => resolveImage(image)
@@ -379,8 +380,8 @@ test('changes the baked castle only inside the approved fireplace-chair crop', a
     context.clearRect(0, 0, 3200, 2000)
     context.drawImage(after, 0, 0)
     const afterPixels = context.getImageData(0, 0, 3200, 2000).data
-    let inside = 0
-    let outside = 0
+    let insideUnion = 0
+    let outsideUnion = 0
     for (let offset = 0; offset < beforePixels.length; offset += 4) {
       if (
         beforePixels[offset] === afterPixels[offset] &&
@@ -391,14 +392,21 @@ test('changes the baked castle only inside the approved fireplace-chair crop', a
       const pixel = offset / 4
       const x = pixel % 3200
       const y = Math.floor(pixel / 3200)
-      if (x >= 2240 && x < 2592 && y >= 896 && y < 1376) inside += 1
-      else outside += 1
+      const insideOldChair = x >= 2280 && x < 2470 && y >= 1070 && y < 1320
+      const insideNewChair = x >= 2344 && x < 2534 && y >= 958 && y < 1208
+      if (insideOldChair || insideNewChair) insideUnion += 1
+      else outsideUnion += 1
     }
-    return { inside, outside }
+    const digest = await crypto.subtle.digest('SHA-256', afterPixels)
+    const decodedRgbaSha256 = [...new Uint8Array(digest)]
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('')
+    return { insideUnion, outsideUnion, decodedRgbaSha256 }
   })
 
-  expect(diff.outside).toBe(0)
-  expect(diff.inside).toBeGreaterThan(0)
+  expect.soft(raster.outsideUnion).toBe(0)
+  expect.soft(raster.insideUnion).toBeGreaterThan(0)
+  expect.soft(raster.decodedRgbaSha256).toBe(APPROVED_FIREPLACE_RASTER_RGBA_SHA256)
 })
 
 test('painted lower door edges route through the matching openings', async ({ page }) => {
